@@ -1,0 +1,20 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Audio assets (excluded from git)
+public/audio/
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.m4a
+*.aac
+
+# Local uploads & editor/OS files
+.dsh-go/
+.DS_Store
+.env
+.env.local
+.env.*.local
