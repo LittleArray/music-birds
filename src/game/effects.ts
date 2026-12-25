@@ -1,4 +1,6 @@
-export type JudgmentKind = 'PERFECT' | 'GREAT' | 'GOOD';
+import type { Element, HitJudgment } from './types';
+
+export type JudgmentKind = HitJudgment;
 
 export type ParticleKind = 'spark' | 'feather' | 'dot' | 'confetti';
 
@@ -15,7 +17,7 @@ export interface RichParticle {
   vrot: number;
   drag: number;
   gravity: number;
-  color: 'accent' | 'warning' | 'success' | 'danger' | 'onAccent';
+  color: 'accent' | 'warning' | 'success' | 'danger' | 'onAccent' | 'fire' | 'ice';
 }
 
 export interface ShockwaveRing {
@@ -26,7 +28,7 @@ export interface ShockwaveRing {
   life: number;
   max: number;
   lineWidth: number;
-  color: 'accent' | 'warning' | 'success' | 'danger';
+  color: 'accent' | 'warning' | 'success' | 'danger' | 'fire' | 'ice';
 }
 
 export interface FloatingText {
@@ -131,11 +133,12 @@ export function spawnFlapBurst(
   y: number,
   birdR: number,
   golden: boolean,
-  judgment?: JudgmentKind,
+  judgment?: HitJudgment,
+  element?: Element,
 ): void {
   const isPerfect = judgment === 'PERFECT';
   const count = isPerfect ? 12 : 7;
-  const mainColor = golden ? 'warning' : 'accent';
+  const mainColor: RichParticle['color'] = golden ? 'warning' : (element ?? 'accent');
 
   for (let i = 0; i < count; i++) {
     const angle = Math.PI * 0.55 + (Math.random() - 0.5) * Math.PI * 1.15;
@@ -303,6 +306,48 @@ export function spawnCelebrationBurst(
     lineWidth: Math.max(2, birdR * 0.26),
     color: 'warning',
   });
+}
+
+export function spawnCheckpointBurst(
+  fx: EffectsState,
+  x: number,
+  y: number,
+  birdR: number,
+): void {
+  for (let i = 0; i < 16; i++) {
+    const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+    const speed = birdR * (5 + Math.random() * 9);
+    fx.particles.push({
+      kind: 'confetti',
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - birdR * 3.5,
+      life: 0.75 + Math.random() * 0.25,
+      max: 1.0,
+      size: birdR * (0.24 + Math.random() * 0.14),
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 14,
+      drag: 2.4,
+      gravity: birdR * 8,
+      color: i % 2 === 0 ? 'success' : 'warning',
+    });
+  }
+
+  fx.rings.push({
+    x,
+    y,
+    r0: birdR * 0.8,
+    r1: birdR * 5,
+    life: 0.52,
+    max: 0.52,
+    lineWidth: Math.max(2, birdR * 0.24),
+    color: 'success',
+  });
+
+  if (fx.particles.length > 160) {
+    fx.particles.splice(0, fx.particles.length - 160);
+  }
 }
 
 export function spawnFloatingText(

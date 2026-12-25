@@ -20,9 +20,18 @@ const {
   best,
   bestHud,
   muted,
+  bgmVolume,
+  sfxVolume,
+  hitSound,
   assist,
-  inputLagMs,
-  audioLagMs,
+  offsetMs,
+  judgeMode,
+  speed,
+  accuracy,
+  progress,
+  results,
+  trackRecord,
+  checkpointLabel,
   hudVisible,
   countdownNum,
   countdownVisible,
@@ -39,12 +48,21 @@ const {
   activeTrackInfo,
   handleStagePointerDown,
   handleStartButtonClick,
+  continueFromCheckpoint,
   toggleTas,
   toggleSound,
+  setBgmVolume,
+  setSfxVolume,
+  setHitSound,
+  previewHitSound,
   togglePause,
   restartGame,
-  adjustLag,
-  resetLags,
+  adjustOffset,
+  setOffsetMs,
+  resetOffset,
+  applySuggestedOffset,
+  setJudgeMode,
+  setSpeed,
   openSettings,
   closeSettings,
   selectTheme,
@@ -68,7 +86,15 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
   <div ref="stageRef" class="stage" @pointerdown="handleStagePointerDown">
     <canvas ref="canvasRef" role="img" aria-label="飞鸟越过管道的小游戏画面" />
 
-    <GameHud :visible="hudVisible" :score="score" :combo="combo" :best="bestHud" />
+    <GameHud
+      :visible="hudVisible"
+      :score="score"
+      :combo="combo"
+      :best="bestHud"
+      :accuracy="accuracy"
+      :progress="progress"
+      :speed="speed"
+    />
 
     <TopControls
       :mode="mode"
@@ -83,9 +109,15 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :overlay="overlay"
       :best="best"
       :track-label="`${activeTrackInfo.title} · ${activeTrackInfo.beatCount} 拍`"
+      :results="results"
+      :checkpoint-label="checkpointLabel"
+      :record="trackRecord"
+      :offset-ms="offsetMs"
       @start="handleStartButtonClick"
+      @continue="continueFromCheckpoint"
       @restart="restartGame"
       @open-settings="openSettings"
+      @apply-offset="applySuggestedOffset"
     />
 
     <CountdownOverlay :visible="countdownVisible" :count="countdownNum" />
@@ -96,9 +128,13 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       ref="settingsRef"
       :open="settingsOpen"
       :muted="muted"
+      :bgm-volume="bgmVolume"
+      :sfx-volume="sfxVolume"
+      :hit-sound="hitSound"
       :assist="assist"
-      :input-lag-ms="inputLagMs"
-      :audio-lag-ms="audioLagMs"
+      :offset-ms="offsetMs"
+      :judge-mode="judgeMode"
+      :speed="speed"
       :selected-theme="selectedTheme"
       :active-preset-id="activePresetId"
       :custom-beatmap="customBeatmap"
@@ -106,9 +142,16 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :track-info="activeTrackInfo"
       @close="closeSettings"
       @toggle-sound="toggleSound"
+      @set-bgm-volume="setBgmVolume"
+      @set-sfx-volume="setSfxVolume"
+      @set-hit-sound="setHitSound"
+      @preview-sfx="previewHitSound()"
       @toggle-tas="toggleTas"
-      @adjust-lag="adjustLag"
-      @reset-lags="resetLags"
+      @adjust-offset="adjustOffset"
+      @set-offset="setOffsetMs"
+      @reset-offset="resetOffset"
+      @set-judge-mode="setJudgeMode"
+      @set-speed="setSpeed"
       @select-theme="selectTheme"
       @select-preset="selectPreset"
       @import-beatmap="handleImportBeatmap"

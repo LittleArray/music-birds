@@ -1,6 +1,7 @@
 import { NANATSUKAZE_BEATMAP } from './beatmaps/nanatsukaze';
 import {
   BASE_GRAVITY,
+  CHECKPOINT_EVERY,
   DEFAULT_BEATMAP,
   GATE_HALF,
   GROUND_TOP,
@@ -16,7 +17,7 @@ import {
   SPEED_W,
   STEP,
 } from './constants';
-import type { Beatmap, CameraEvent, LevelData, PathPoint, Pipe } from './types';
+import type { BeatPoint, Beatmap, CameraEvent, LevelData, PathPoint, Pipe } from './types';
 
 function hasBeatmapData(bm: Beatmap | undefined): bm is Beatmap {
   if (!bm) return false;
@@ -93,8 +94,7 @@ export function makePipes(path: PathPoint[], taps: number[], count: number): Pip
 }
 
 export function buildLevel(
-  inputLagMs: number,
-  audioLagMs: number,
+  offsetMs: number,
   beatmap: Beatmap = getActiveBeatmap(),
 ): LevelData | null {
   const raw: number[] = [];
@@ -119,7 +119,7 @@ export function buildLevel(
     }
   }
 
-  const lagShift = audioLagMs / 1000 - inputLagMs / 1000;
+  const lagShift = offsetMs / 1000;
   let taps = raw.map((t) => t + lagShift);
   let leadShift = 0;
   if (taps.length && taps[0] < MIN_LEAD) {
@@ -170,10 +170,46 @@ export function buildLevel(
     path.push({ t, y });
   }
 
-  const beats = taps.map((tapT) => ({
+  const beats: BeatPoint[] = taps.map((tapT, i) => ({
     t: tapT,
     y: pathYAt(path, tapT),
+    fire: i % 2 === 0,
+    sound: beatmap.hitSound,
   }));
+
+  if (Array.isArray(beatmap.hitSounds) && beatmap.hitSounds.length > 0) {
+    const timeShift = offset + lagShift + leadShift;
+    for (const sec of beatmap.hitSounds) {
+      if (!sec || !sec.sound) continue;
+      if (typeof sec.fromBeat === 'number' || typeof sec.toBeat === 'number') {
+        const startIdx = Math.max(0, Math.floor(sec.fromBeat ?? 0));
+        const endIdx = Math.min(N - 1, Math.floor(sec.toBeat ?? N - 1));
+        for (let i = startIdx; i <= endIdx; i++) {
+          beats[i].sound = sec.sound;
+        }
+      } else {
+        const fromT =
+          typeof sec.from === 'number' && Number.isFinite(sec.from)
+            ? sec.from + timeShift
+            : -Infinity;
+        const toT =
+          typeof sec.to === 'number' && Number.isFinite(sec.to)
+            ? sec.to + timeShift
+            : Infinity;
+        for (let i = 0; i < N; i++) {
+          if (taps[i] >= fromT - 1e-6 && taps[i] <= toT + 1e-6) {
+            beats[i].sound = sec.sound;
+          }
+        }
+      }
+    }
+  }
+
+  const checkpoints: number[] = [];
+  for (let k = CHECKPOINT_EVERY; k < N - 8; k += CHECKPOINT_EVERY) {
+    beats[k].checkpoint = true;
+    checkpoints.push(k);
+  }
 
   return {
     title: beatmap.title,
@@ -184,6 +220,7 @@ export function buildLevel(
     path,
     beats,
     events,
+    checkpoints,
     pipes: makePipes(path, taps, N),
     yStart,
     vyStart,
@@ -193,7 +230,6 @@ export function buildLevel(
     hitWindow: HIT_WINDOW,
     gateHalf: GATE_HALF,
     margin: PIPE_MARGIN,
-    inputLagMs,
-    audioLagMs,
+    offsetMs,
   };
 }

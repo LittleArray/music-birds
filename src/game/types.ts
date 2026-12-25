@@ -3,9 +3,37 @@ import type { EffectsState } from './effects';
 
 export type GameMode = 'ready' | 'prep' | 'resume' | 'play' | 'paused' | 'over';
 
-export type DeathReason = 'miss' | 'extra' | 'pipe' | 'ground';
+export type DeathReason = 'miss' | 'extra' | 'pipe' | 'ground' | 'overload';
 
-export type SfxKind = 'flap' | 'score' | 'hit' | 'egg';
+export type SfxKind =
+  | 'flap'
+  | 'score'
+  | 'hit'
+  | 'egg'
+  | 'tick'
+  | 'tickPerfect'
+  | 'tooEarly'
+  | 'checkpoint';
+
+export type HitSoundId = 'kick' | 'clap' | 'snare' | 'woodblock' | 'hat' | 'bell';
+
+export type HitSoundPreference = 'auto' | HitSoundId;
+
+export interface HitSoundSection {
+  sound: HitSoundId;
+  from?: number;
+  to?: number;
+  fromBeat?: number;
+  toBeat?: number;
+}
+
+export type JudgeMode = 'lenient' | 'strict';
+
+export type HitJudgment = 'PERFECT' | 'EPERFECT' | 'LPERFECT' | 'EARLY' | 'LATE';
+
+export type AnyJudgment = HitJudgment | 'TOO_EARLY' | 'MISS';
+
+export type Element = 'fire' | 'ice';
 
 export interface BeatmapSection {
   bpm: number;
@@ -43,6 +71,8 @@ export interface Beatmap {
   audioUrl?: string;
   theme?: ThemeId;
   offset?: number;
+  hitSound?: HitSoundId;
+  hitSounds?: HitSoundSection[];
   sections?: BeatmapSection[];
   taps?: number[];
   events?: CameraEvent[];
@@ -56,6 +86,44 @@ export interface PathPoint {
 export interface BeatPoint {
   t: number;
   y: number;
+  fire: boolean;
+  checkpoint?: boolean;
+  sound?: HitSoundId;
+}
+
+export interface JudgeStats {
+  perfect: number;
+  ePerfect: number;
+  lPerfect: number;
+  early: number;
+  late: number;
+  tooEarly: number;
+  miss: number;
+  accSum: number;
+  accCount: number;
+  deltaSumMs: number;
+  deltaCount: number;
+}
+
+export interface ResultSummary {
+  won: boolean;
+  progress: number;
+  accuracy: number;
+  rank: 'P' | 'S' | 'A' | 'B' | 'C' | 'D' | 'TAS';
+  stats: JudgeStats;
+  maxCombo: number;
+  checkpointUses: number;
+  speed: number;
+  assisted: boolean;
+  autoHits: number;
+  newRecord: boolean;
+  avgOffsetMs: number | null;
+}
+
+export interface TrackRecord {
+  progress: number;
+  accuracy: number;
+  cleared: boolean;
 }
 
 export interface Pipe {
@@ -76,6 +144,7 @@ export interface LevelData {
   beats: BeatPoint[];
   pipes: Pipe[];
   events: CameraEvent[];
+  checkpoints: number[];
   yStart: number;
   vyStart: number;
   endT: number;
@@ -84,8 +153,7 @@ export interface LevelData {
   hitWindow: number;
   gateHalf: number;
   margin: number;
-  inputLagMs: number;
-  audioLagMs: number;
+  offsetMs: number;
 }
 
 export interface BirdState {
@@ -150,8 +218,7 @@ export interface SimulationState {
   score: number;
   golden: boolean;
   assist: boolean;
-  inputLagMs: number;
-  audioLagMs: number;
+  offsetMs: number;
   song: number;
   acc: number;
   prepLeft: number;
@@ -169,4 +236,14 @@ export interface SimulationState {
   level: LevelData | null;
   camera: CameraState;
   fx: EffectsState;
+  judgeMode: JudgeMode;
+  speed: number;
+  beatResults: (HitJudgment | null)[];
+  stats: JudgeStats;
+  tooEarlyStreak: number;
+  snapOffset: number;
+  lastCheckpoint: number;
+  checkpointUses: number;
+  usedAssist: boolean;
+  autoHits: number;
 }

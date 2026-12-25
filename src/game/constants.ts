@@ -1,4 +1,4 @@
-import type { Beatmap } from './types';
+import type { Beatmap, HitSoundId } from './types';
 
 export const STEP = 1 / 120;
 export const PREP_SECONDS = 3;
@@ -42,8 +42,31 @@ export const DEFAULT_BEATMAP: Beatmap = {
 };
 
 export const GOLDEN_SCORE_THRESHOLD = 10;
-export const LAG_STEP_MS = 5;
-export const INPUT_LAG_MIN = 0;
-export const INPUT_LAG_MAX = 300;
-export const AUDIO_LAG_MIN = -300;
-export const AUDIO_LAG_MAX = 300;
+export const OFFSET_STEP_MS = 5;
+export const OFFSET_MIN_MS = -300;
+export const OFFSET_MAX_MS = 300;
+
+export const OVERLOAD_LIMIT = 3;
+export const CHECKPOINT_EVERY = 32;
+export const SNAP_TAU = 0.07;
+export const SPEED_OPTIONS = [1, 1.1, 1.2, 1.3, 1.5] as const;
+export const FIRE_COLOR = '#ff6a3d';
+export const ICE_COLOR = '#3ab4ff';
+
+export interface HitSoundPresetInfo {
+  id: HitSoundId;
+  label: string;
+}
+
+export const HIT_SOUND_PRESETS: readonly HitSoundPresetInfo[] = [
+  { id: 'kick', label: '底鼓' },
+  { id: 'clap', label: '拍手' },
+  { id: 'snare', label: '军鼓' },
+  { id: 'woodblock', label: '木鱼' },
+  { id: 'hat', label: '踩镲' },
+  { id: 'bell', label: '风铃' },
+];
+
+export const VALID_HIT_SOUND_IDS: ReadonlySet<string> = new Set(
+  HIT_SOUND_PRESETS.map((p) => p.id),
+);

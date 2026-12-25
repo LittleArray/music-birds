@@ -1,7 +1,15 @@
 import { NANATSUKAZE_BEATMAP } from './beatmaps/nanatsukaze';
-import { DEFAULT_BEATMAP } from './constants';
+import { DEFAULT_BEATMAP, VALID_HIT_SOUND_IDS } from './constants';
 import { VALID_THEME_IDS } from './themes';
-import type { Beatmap, BeatmapSection, CameraEasing, CameraEvent, ThemeId } from './types';
+import type {
+  Beatmap,
+  BeatmapSection,
+  CameraEasing,
+  CameraEvent,
+  HitSoundId,
+  HitSoundSection,
+  ThemeId,
+} from './types';
 
 const VALID_EASINGS: ReadonlySet<string> = new Set<CameraEasing>([
   'linear',
@@ -95,6 +103,68 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       };
     }
     theme = obj.theme as ThemeId;
+  }
+
+  let hitSound: HitSoundId | undefined;
+  if (obj.hitSound !== undefined) {
+    if (typeof obj.hitSound !== 'string' || !VALID_HIT_SOUND_IDS.has(obj.hitSound)) {
+      return {
+        ok: false,
+        error: `hitSound 无效，支持：kick / clap / snare / woodblock / hat / bell`,
+      };
+    }
+    hitSound = obj.hitSound as HitSoundId;
+  }
+
+  let hitSounds: HitSoundSection[] | undefined;
+  if (obj.hitSounds !== undefined) {
+    if (!Array.isArray(obj.hitSounds)) {
+      return { ok: false, error: '"hitSounds" 必须是音效段落数组（HitSoundSection[]）' };
+    }
+    hitSounds = [];
+    for (let i = 0; i < obj.hitSounds.length; i++) {
+      const rawSec = obj.hitSounds[i];
+      if (!rawSec || typeof rawSec !== 'object' || Array.isArray(rawSec)) {
+        return { ok: false, error: `hitSounds[${i}] 必须是 JSON 对象` };
+      }
+      const sec = rawSec as Record<string, unknown>;
+      if (typeof sec.sound !== 'string' || !VALID_HIT_SOUND_IDS.has(sec.sound)) {
+        return {
+          ok: false,
+          error: `hitSounds[${i}].sound 无效，支持：kick / clap / snare / woodblock / hat / bell`,
+        };
+      }
+      const parsedSec: HitSoundSection = { sound: sec.sound as HitSoundId };
+      if (sec.from !== undefined) {
+        const v = Number(sec.from);
+        if (!Number.isFinite(v) || v < 0) {
+          return { ok: false, error: `hitSounds[${i}].from 必须是非负数字（秒）` };
+        }
+        parsedSec.from = v;
+      }
+      if (sec.to !== undefined) {
+        const v = Number(sec.to);
+        if (!Number.isFinite(v) || v < 0) {
+          return { ok: false, error: `hitSounds[${i}].to 必须是非负数字（秒）` };
+        }
+        parsedSec.to = v;
+      }
+      if (sec.fromBeat !== undefined) {
+        const v = Math.floor(Number(sec.fromBeat));
+        if (!Number.isFinite(v) || v < 0) {
+          return { ok: false, error: `hitSounds[${i}].fromBeat 必须是非负整数` };
+        }
+        parsedSec.fromBeat = v;
+      }
+      if (sec.toBeat !== undefined) {
+        const v = Math.floor(Number(sec.toBeat));
+        if (!Number.isFinite(v) || v < 0) {
+          return { ok: false, error: `hitSounds[${i}].toBeat 必须是非负整数` };
+        }
+        parsedSec.toBeat = v;
+      }
+      hitSounds.push(parsedSec);
+    }
   }
 
   const hasTaps = Array.isArray(obj.taps) && obj.taps.length > 0;
@@ -225,7 +295,17 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       taps.push(val);
     }
     taps.sort((a, b) => a - b);
-    const beatmap: Beatmap = { title, bpm, offset, audioUrl, theme, taps, events };
+    const beatmap: Beatmap = {
+      title,
+      bpm,
+      offset,
+      audioUrl,
+      theme,
+      hitSound,
+      hitSounds,
+      taps,
+      events,
+    };
     return { ok: true, beatmap, beatCount: taps.length };
   }
 
@@ -254,6 +334,8 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
     offset,
     audioUrl,
     theme,
+    hitSound,
+    hitSounds,
     sections,
     events,
   };
@@ -262,9 +344,15 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
 
 export function createSampleBeatmapJson(): string {
   const sample: Beatmap = {
-    title: '示例乐谱（含镜头与主题演出）',
+    title: '示例乐谱（含镜头、主题与分段音效）',
     bpm: 120,
     theme: 'daylight',
+    hitSound: 'kick',
+    hitSounds: [
+      { sound: 'woodblock', from: 0, to: 2.0 },
+      { sound: 'clap', from: 2.0, to: 4.0 },
+      { sound: 'bell', fromBeat: 8, toBeat: 11 },
+    ],
     offset: 0,
     taps: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0],
     events: [

@@ -82,4 +82,22 @@ export const NANATSUKAZE_BEATMAP: Beatmap = {
     // 152.0s 尾声收镜：平滑拉远并渐变回晴空
     { t: 152.0, duration: 2.5, zoom: 0.82, rotate: 360, theme: 'daylight', easing: 'easeInOut' },
   ],
+  hitSound: 'kick',
+  hitSounds: [
+    // 前奏轻拍：木鱼
+    { sound: 'woodblock', from: 0, to: 19.7 },
+    // 19.76s 主歌 Drop：底鼓
+    { sound: 'kick', from: 19.7, to: 30.3 },
+    // 30.32s 十六分连击：军鼓
+    { sound: 'snare', from: 30.3, to: 33.2 },
+    // 60.0s 中段高潮：拍手
+    { sound: 'clap', from: 60.0, to: 89.5 },
+    // 89.5s 过渡桥段：风铃
+    { sound: 'bell', from: 89.5, to: 99.1 },
+    // 99.2s 终段副歌：底鼓 + 后段高潮拍手
+    { sound: 'kick', from: 99.1, to: 120.0 },
+    { sound: 'clap', from: 120.0, to: 152.0 },
+    // 152.0s 尾声：风铃
+    { sound: 'bell', from: 152.0 },
+  ],
 };

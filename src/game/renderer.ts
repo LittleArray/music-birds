@@ -1,13 +1,16 @@
 import { getCameraTransform } from './camera';
 import {
   BIRD_X_W,
+  FIRE_COLOR,
   GROUND_H,
   GROUND_TILE_H,
   HIT_WINDOW,
+  ICE_COLOR,
   PIPE_W_H,
   R_H,
   SPEED_H,
 } from './constants';
+import { judgmentColor } from './judgement';
 import { pathYAt } from './level';
 import type { SimulationState, ThemeColors } from './types';
 
@@ -33,10 +36,12 @@ function roundRect(
 }
 
 function resolveColor(
-  key: 'accent' | 'warning' | 'success' | 'danger' | 'onAccent' | 'white',
+  key: 'accent' | 'warning' | 'success' | 'danger' | 'onAccent' | 'white' | 'fire' | 'ice',
   C: ThemeColors,
 ): string {
   if (key === 'white') return C.sky;
+  if (key === 'fire') return FIRE_COLOR;
+  if (key === 'ice') return ICE_COLOR;
   return C[key];
 }
 
@@ -249,7 +254,14 @@ function drawTrail(
   const trail = S.fx.trail;
   if (trail.length < 2) return;
   const r = H * R_H;
-  const color = S.golden ? C.warning : C.accent;
+  const prevBeat = S.level && S.nextBeat > 0 ? S.level.beats[S.nextBeat - 1] : null;
+  const color = S.golden
+    ? C.warning
+    : prevBeat
+      ? prevBeat.fire
+        ? FIRE_COLOR
+        : ICE_COLOR
+      : C.accent;
 
   // Tapered ribbon connecting recent positions
   g.save();
@@ -498,6 +510,193 @@ function drawBird(
   g.restore();
 }
 
+function drawOrbiter(
+  g: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  S: SimulationState,
+  C: ThemeColors,
+): void {
+  const lv = S.level;
+  if (!lv || S.mode === 'ready' || (S.mode === 'over' && !S.won) || S.nextBeat >= lv.N) {
+    return;
+  }
+
+  const i = S.nextBeat;
+  const beat = lv.beats[i];
+  const prevT = i > 0 ? lv.beats[i - 1].t : lv.beats[0].t - 0.5;
+  const span = Math.max(0.05, beat.t - prevT);
+  const u = Math.max(0, Math.min(1.25, (S.song - prevT) / span));
+  const angle = Math.PI + Math.PI * u;
+
+  const r = H * R_H;
+  const bx = W * BIRD_X_W;
+  const by = (S.bird.y - S.camY) * H;
+  const orbitR = r * 2.15;
+  const orbR = r * 0.56;
+  const orbColor = beat.fire ? FIRE_COLOR : ICE_COLOR;
+  const birdRingColor = beat.fire ? ICE_COLOR : FIRE_COLOR;
+  const inWindow = Math.abs(S.song - beat.t) <= HIT_WINDOW;
+
+  g.save();
+  // Subtle opposite-element ring around the main bird
+  g.strokeStyle = birdRingColor;
+  g.globalAlpha = 0.32;
+  g.lineWidth = Math.max(1.5, r * 0.13);
+  g.beginPath();
+  g.arc(bx, by, r * 1.38, 0, Math.PI * 2);
+  g.stroke();
+
+  // 3-segment fading orbital trail spanning 0.9 rad behind the companion bird
+  g.strokeStyle = orbColor;
+  g.lineCap = 'round';
+  const trailAlphas = [0.46, 0.28, 0.14];
+  for (let seg = 0; seg < 3; seg++) {
+    const aEnd = angle - seg * 0.3;
+    const aStart = angle - (seg + 1) * 0.3;
+    g.globalAlpha = trailAlphas[seg];
+    g.lineWidth = Math.max(1.5, orbR * (0.85 - seg * 0.22));
+    g.beginPath();
+    g.arc(bx, by, orbitR, aStart, aEnd);
+    g.stroke();
+  }
+
+  // Orbiting mini companion bird (fire-red / ice-blue)
+  const ox = bx + Math.cos(angle) * orbitR;
+  const oy = by + Math.sin(angle) * orbitR;
+  const drawR = inWindow ? orbR * 1.28 : orbR;
+  const pitch = Math.cos(angle) * 0.42;
+  const wingFlap = Math.sin(S.time * (inWindow ? 36 : 22)) * 0.65;
+
+  if (inWindow) {
+    g.globalAlpha = 0.26;
+    g.fillStyle = orbColor;
+    g.beginPath();
+    g.arc(ox, oy, drawR * 2.05, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  g.save();
+  g.translate(ox, oy);
+  g.rotate(pitch);
+
+  // Tail
+  g.globalAlpha = 1;
+  g.fillStyle = orbColor;
+  g.beginPath();
+  g.moveTo(-drawR * 0.9, 0);
+  g.lineTo(-drawR * 1.55, -drawR * 0.38);
+  g.lineTo(-drawR * 1.45, drawR * 0.34);
+  g.closePath();
+  g.fill();
+
+  // Round body
+  g.beginPath();
+  g.ellipse(0, 0, drawR * 1.12, drawR * 0.92, 0, 0, Math.PI * 2);
+  g.fill();
+
+  // Flapping mini wing
+  g.save();
+  g.translate(-drawR * 0.14, drawR * 0.05);
+  g.rotate(wingFlap);
+  g.fillStyle = '#ffffff';
+  g.globalAlpha = 0.88;
+  g.beginPath();
+  g.ellipse(0, 0, drawR * 0.62, drawR * 0.32, -0.3, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // Eye
+  g.globalAlpha = 1;
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(drawR * 0.44, -drawR * 0.28, drawR * 0.28, 0, Math.PI * 2);
+  g.fill();
+
+  g.fillStyle = C.text;
+  g.beginPath();
+  g.arc(drawR * 0.51, -drawR * 0.28, drawR * 0.13, 0, Math.PI * 2);
+  g.fill();
+
+  // Tiny beak
+  g.fillStyle = C.warning;
+  g.beginPath();
+  g.moveTo(drawR * 0.92, -drawR * 0.08);
+  g.lineTo(drawR * 1.45, drawR * 0.08);
+  g.lineTo(drawR * 0.9, drawR * 0.24);
+  g.closePath();
+  g.fill();
+
+  g.restore();
+  g.restore();
+}
+
+function drawCheckpointCloud(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  baseR: number,
+  claimed: boolean,
+  time: number,
+  C: ThemeColors,
+): void {
+  const bob = Math.sin(time * 3.2 + x * 0.02) * baseR * 0.14;
+  const cx = x;
+  const cy = y + bob;
+  const cr = baseR * 0.72;
+  const rimColor = claimed ? C.success : C.warning;
+
+  g.save();
+  g.globalAlpha = claimed ? 0.55 : 0.95;
+
+  // Soft outer aura
+  g.save();
+  g.globalAlpha = claimed ? 0.14 : 0.22 + Math.sin(time * 5) * 0.06;
+  g.fillStyle = rimColor;
+  g.beginPath();
+  g.ellipse(cx, cy, cr * 2.15, cr * 1.28, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // Fluffy cloud silhouette
+  g.fillStyle = C.sky;
+  g.strokeStyle = rimColor;
+  g.lineWidth = Math.max(1.6, baseR * 0.12);
+  g.beginPath();
+  g.arc(cx - cr * 0.85, cy + cr * 0.15, cr * 0.62, Math.PI * 0.5, Math.PI * 1.5);
+  g.arc(cx - cr * 0.25, cy - cr * 0.38, cr * 0.68, Math.PI * 1.0, Math.PI * 1.85);
+  g.arc(cx + cr * 0.45, cy - cr * 0.22, cr * 0.58, Math.PI * 1.25, Math.PI * 0.05);
+  g.arc(cx + cr * 0.92, cy + cr * 0.18, cr * 0.56, Math.PI * 1.5, Math.PI * 0.5);
+  g.closePath();
+  g.fill();
+  g.stroke();
+
+  // Center emblem: checkmark when claimed, 4-point sparkle when unclaimed
+  if (claimed) {
+    g.strokeStyle = C.success;
+    g.lineWidth = Math.max(1.8, baseR * 0.14);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(cx - cr * 0.35, cy + cr * 0.08);
+    g.lineTo(cx - cr * 0.08, cy + cr * 0.34);
+    g.lineTo(cx + cr * 0.42, cy - cr * 0.2);
+    g.stroke();
+  } else {
+    const s = cr * (0.42 + Math.sin(time * 6) * 0.06);
+    g.fillStyle = C.warning;
+    g.beginPath();
+    g.moveTo(cx, cy - s);
+    g.quadraticCurveTo(cx, cy, cx + s, cy);
+    g.quadraticCurveTo(cx, cy, cx, cy + s);
+    g.quadraticCurveTo(cx, cy, cx - s, cy);
+    g.quadraticCurveTo(cx, cy, cx, cy - s);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+}
+
 function drawPathGuide(
   g: CanvasRenderingContext2D,
   W: number,
@@ -506,75 +705,139 @@ function drawPathGuide(
   C: ThemeColors,
 ): void {
   const lv = S.level;
-  if (!lv) return;
+  if (!lv || !lv.beats.length) return;
   const song = S.song;
   const baseR = H * R_H;
-  const lastT = lv.beats[lv.N - 1].t;
   const birdXPx = W * BIRD_X_W;
   const zoomScale = Math.max(0.35, S.camera.scriptZoom * S.camera.zoom);
   const extraVis = Math.max(W, H) * Math.max(0, 1 / zoomScale - 0.8);
   const maxVisibleX = W + baseR * 4 + extraVis;
-  const minVisibleX = -baseR * 3 - extraVis;
+  const minVisibleX = -baseR * 4 - extraVis;
+
+  const firstT = lv.beats[0].t;
+  const lastT = lv.beats[lv.N - 1].t;
+  const minVisibleT = Math.max(0, song + (minVisibleX - birdXPx) / (SPEED_H * H));
+  const maxVisibleT = Math.min(lastT, song + (maxVisibleX - birdXPx) / (SPEED_H * H));
 
   g.save();
-  // 整条未来飞行轨迹
-  g.strokeStyle = C.accent;
-  g.lineWidth = Math.max(1, baseR * 0.08);
-  g.globalAlpha = 0.32;
-  g.setLineDash([baseR * 0.18, baseR * 0.22]);
-  g.beginPath();
-  let started = false;
-  for (let t = Math.max(0, song); t <= lastT + 1e-9; t += 0.02) {
-    const xx = birdXPx + SPEED_H * (t - song) * H;
-    if (xx > maxVisibleX) break;
-    const yy = (pathYAt(lv.path, t) - S.camY) * H;
-    if (!started) {
-      g.moveTo(xx, yy);
-      started = true;
-    } else {
-      g.lineTo(xx, yy);
-    }
-  }
-  if (started) g.stroke();
-  g.setLineDash([]);
 
-  // 所有未来拍点的圈（不是只算下一拍）
-  for (let i = S.nextBeat; i < lv.beats.length; i++) {
+  // 1. ADOFAI brick-style path bands between consecutive beats
+  g.lineWidth = Math.max(4, baseR * 0.9);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (let j = 1; j < lv.beats.length; j++) {
+    const b0 = lv.beats[j - 1];
+    const b1 = lv.beats[j];
+    const x0 = birdXPx + SPEED_H * (b0.t - song) * H;
+    const x1 = birdXPx + SPEED_H * (b1.t - song) * H;
+    if (x1 < minVisibleX || x0 > maxVisibleX) continue;
+
+    g.strokeStyle = C.accent;
+    g.globalAlpha = b1.t <= song ? 0.28 : 0.14;
+    g.beginPath();
+    let started = false;
+    for (let t = b0.t; t < b1.t; t += 0.02) {
+      const xx = birdXPx + SPEED_H * (t - song) * H;
+      const yy = (pathYAt(lv.path, t) - S.camY) * H;
+      if (!started) {
+        g.moveTo(xx, yy);
+        started = true;
+      } else {
+        g.lineTo(xx, yy);
+      }
+    }
+    const endX = birdXPx + SPEED_H * (b1.t - song) * H;
+    const endY = (pathYAt(lv.path, b1.t) - S.camY) * H;
+    if (!started) g.moveTo(endX, endY);
+    else g.lineTo(endX, endY);
+    g.stroke();
+  }
+
+  // 2. Thin solid centerline across visible portion of the path
+  if (maxVisibleT > minVisibleT) {
+    g.strokeStyle = C.accent;
+    g.lineWidth = Math.max(1, baseR * 0.08);
+    g.globalAlpha = 0.3;
+    g.beginPath();
+    let started = false;
+    const startT = Math.max(firstT, minVisibleT);
+    for (let t = startT; t <= maxVisibleT + 1e-9; t += 0.02) {
+      const xx = birdXPx + SPEED_H * (t - song) * H;
+      const yy = (pathYAt(lv.path, t) - S.camY) * H;
+      if (!started) {
+        g.moveTo(xx, yy);
+        started = true;
+      } else {
+        g.lineTo(xx, yy);
+      }
+    }
+    if (started) g.stroke();
+  }
+
+  // 3. Past beat judgment dots, future beat rings, and checkpoint flags
+  for (let i = 0; i < lv.beats.length; i++) {
     const beat = lv.beats[i];
     const xx = birdXPx + SPEED_H * (beat.t - song) * H;
     if (xx < minVisibleX || xx > maxVisibleX) continue;
     const yy = (beat.y - S.camY) * H;
-    const isNext = i === S.nextBeat;
-    const active = isNext && Math.abs(song - beat.t) <= HIT_WINDOW;
 
-    g.save();
-    g.strokeStyle = C.accent;
-    g.lineWidth = Math.max(1.5, baseR * (active ? 0.18 : isNext ? 0.13 : 0.1));
-    g.globalAlpha = active ? 1 : isNext ? 0.88 : 0.45;
-    if (!active) g.setLineDash([baseR * 0.4, baseR * 0.34]);
+    if (i < S.nextBeat) {
+      const res = S.beatResults[i];
+      if (res) {
+        g.save();
+        g.fillStyle = resolveColor(judgmentColor(res), C);
+        g.globalAlpha = 0.92;
+        g.beginPath();
+        g.arc(xx, yy, baseR * 0.35, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    } else {
+      const isNext = i === S.nextBeat;
+      const active = isNext && Math.abs(song - beat.t) <= HIT_WINDOW;
 
-    // Approach-ring pulse on the active beat
-    const ringScale = active ? 2.25 + Math.sin(S.time * 28) * 0.11 : 2.25;
-    g.beginPath();
-    g.arc(xx, yy, baseR * ringScale, 0, Math.PI * 2);
-    g.stroke();
+      g.save();
+      g.strokeStyle = C.accent;
+      g.lineWidth = Math.max(1.5, baseR * (active ? 0.18 : isNext ? 0.13 : 0.1));
+      g.globalAlpha = active ? 1 : isNext ? 0.88 : 0.45;
+      if (!active) g.setLineDash([baseR * 0.4, baseR * 0.34]);
 
-    if (active) {
-      g.setLineDash([]);
-      g.globalAlpha = 0.2;
-      g.fillStyle = C.accent;
+      const ringScale = active ? 2.25 + Math.sin(S.time * 28) * 0.11 : 2.25;
       g.beginPath();
       g.arc(xx, yy, baseR * ringScale, 0, Math.PI * 2);
-      g.fill();
-
-      g.globalAlpha = 0.95;
-      g.lineWidth = Math.max(1.8, baseR * 0.15);
-      g.beginPath();
-      g.arc(xx, yy, baseR * 1.72, 0, Math.PI * 2);
       g.stroke();
+
+      if (active) {
+        g.setLineDash([]);
+        g.globalAlpha = 0.2;
+        g.fillStyle = C.accent;
+        g.beginPath();
+        g.arc(xx, yy, baseR * ringScale, 0, Math.PI * 2);
+        g.fill();
+
+        g.globalAlpha = 0.95;
+        g.lineWidth = Math.max(1.8, baseR * 0.15);
+        g.beginPath();
+        g.arc(xx, yy, baseR * 1.72, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.restore();
     }
-    g.restore();
+
+    // Special checkpoint cloud below beat
+    if (beat.checkpoint) {
+      drawCheckpointCloud(
+        g,
+        xx,
+        yy + baseR * 2.95,
+        baseR,
+        i <= S.lastCheckpoint,
+        S.time,
+        C,
+      );
+    }
   }
+
   g.restore();
 }
 
@@ -600,7 +863,7 @@ function drawFloatingTexts(
     g.translate(tx.x, tx.y);
     g.scale(pop * tx.scale, pop * tx.scale);
     g.globalAlpha = alpha;
-    g.font = `800 ${baseFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    g.font = `800 ${baseFont}px 'Cascadia Mono', Consolas, 'Segoe UI', 'Microsoft YaHei UI', sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineWidth = 3.5;
@@ -681,6 +944,7 @@ export function drawGameFrame(
     drawShockwaves(g, S, C);
     drawClicks(g, H, S, C);
     drawBird(g, W, H, S, C, cam.chromaPx);
+    drawOrbiter(g, W, H, S, C);
     drawPathGuide(g, W, H, S, C);
     drawFloatingTexts(g, H, S, C);
   } else {

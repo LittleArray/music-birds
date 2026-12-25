@@ -4,14 +4,24 @@ defineProps<{
   score: number;
   combo: number;
   best: number;
+  accuracy: number;
+  progress: number;
+  speed: number;
 }>();
 </script>
 
 <template>
   <div class="hud" :class="{ hide: !visible }">
+    <div class="progress-track">
+      <div class="progress-fill" :style="{ width: `${Math.max(0, Math.min(100, progress))}%` }" />
+    </div>
     <div class="score-wrap">
       <div :key="score" class="score" :class="{ pop: score > 0 }">{{ score }}</div>
       <div class="besthud">最高 {{ best }}</div>
+      <div class="meta-line">
+        <span>精准度 {{ accuracy.toFixed(2) }}% · 完成 {{ progress }}%</span>
+        <span v-if="speed !== 1" class="speed-badge">×{{ speed }}</span>
+      </div>
       <div v-if="combo >= 2" :key="combo" class="combo">{{ combo }} COMBO</div>
     </div>
   </div>
@@ -28,6 +38,21 @@ defineProps<{
 
 .hud.hide {
   opacity: 0;
+}
+
+.progress-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: color-mix(in srgb, var(--dsh-text, #111) 10%, transparent);
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--dsh-accent, #2f6fed);
+  transition: width 0.14s ease-out;
 }
 
 .score-wrap {
@@ -56,6 +81,23 @@ defineProps<{
   font-size: 12px;
   font-weight: 600;
   color: var(--dsh-text-2, #555);
+}
+
+.meta-line {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12px / 1.3 var(--dsh-mono, ui-monospace, monospace);
+  color: var(--dsh-text-2, #555);
+}
+
+.speed-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-warning, #e59a24) 18%, transparent);
+  color: var(--dsh-warning, #e59a24);
+  font-weight: 800;
 }
 
 .combo {

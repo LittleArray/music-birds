@@ -4,16 +4,21 @@ import {
   createSampleBeatmapJson,
   PRESET_BEATMAPS,
 } from '../game/beatmapLoader';
+import { HIT_SOUND_PRESETS, SPEED_OPTIONS } from '../game/constants';
 import { THEME_PRESETS } from '../game/themes';
-import type { Beatmap, ThemeId } from '../game/types';
+import type { Beatmap, HitSoundPreference, JudgeMode, ThemeId } from '../game/types';
 import OffsetControls from './OffsetControls.vue';
 
 defineProps<{
   open: boolean;
   muted: boolean;
+  bgmVolume: number;
+  sfxVolume: number;
+  hitSound: HitSoundPreference;
   assist: boolean;
-  inputLagMs: number;
-  audioLagMs: number;
+  offsetMs: number;
+  judgeMode: JudgeMode;
+  speed: number;
   selectedTheme: 'auto' | ThemeId;
   activePresetId: string;
   customBeatmap: Beatmap | null;
@@ -30,9 +35,16 @@ defineProps<{
 const emit = defineEmits<{
   close: [];
   toggleSound: [];
+  setBgmVolume: [vol: number];
+  setSfxVolume: [vol: number];
+  setHitSound: [pref: HitSoundPreference];
+  previewSfx: [];
   toggleTas: [];
-  adjustLag: [kind: 'input' | 'audio', delta: number];
-  resetLags: [];
+  adjustOffset: [delta: number];
+  setOffset: [value: number];
+  resetOffset: [];
+  setJudgeMode: [mode: JudgeMode];
+  setSpeed: [speed: number];
   selectTheme: [themeId: 'auto' | ThemeId];
   selectPreset: [presetId: string];
   importBeatmap: [rawText: string, fallbackTitle?: string];
@@ -278,6 +290,66 @@ defineExpose({
             </button>
           </div>
 
+          <div class="volume-row">
+            <div class="volume-head">
+              <span class="switch-label">音乐音量（BGM）</span>
+              <span class="volume-val">{{ bgmVolume }}%</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              class="volume-slider"
+              :value="bgmVolume"
+              :disabled="muted"
+              @input="emit('setBgmVolume', Number(($event.target as HTMLInputElement).value))"
+            />
+          </div>
+
+          <div class="volume-row">
+            <div class="volume-head">
+              <span class="switch-label">音效音量（SFX）</span>
+              <span class="volume-val">{{ sfxVolume }}%</span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              class="volume-slider"
+              :value="sfxVolume"
+              :disabled="muted"
+              @input="emit('setSfxVolume', Number(($event.target as HTMLInputElement).value))"
+              @change="emit('previewSfx')"
+            />
+          </div>
+
+          <div class="sub-block">
+            <div class="switch-label">点击音效（点击可试听）</div>
+            <div class="switch-desc">选择「跟随乐谱」时按曲谱分段音效播放，未指定段落默认底鼓</div>
+            <div class="hitsound-grid">
+              <button
+                type="button"
+                class="theme-chip hitsound-chip"
+                :class="{ active: hitSound === 'auto' }"
+                @click="emit('setHitSound', 'auto')"
+              >
+                跟随乐谱
+              </button>
+              <button
+                v-for="preset in HIT_SOUND_PRESETS"
+                :key="preset.id"
+                type="button"
+                class="theme-chip hitsound-chip"
+                :class="{ active: hitSound === preset.id }"
+                @click="emit('setHitSound', preset.id)"
+              >
+                {{ preset.label }}
+              </button>
+            </div>
+          </div>
+
           <div class="switch-row">
             <div>
               <div class="switch-label">TAS 纠错模式</div>
@@ -293,18 +365,57 @@ defineExpose({
               {{ assist ? '开' : '关' }}
             </button>
           </div>
+
+          <div class="sub-block">
+            <div class="switch-label">判定模式</div>
+            <div class="preset-list mode-list">
+              <button
+                type="button"
+                class="preset-btn"
+                :class="{ active: judgeMode === 'lenient' }"
+                @click="emit('setJudgeMode', 'lenient')"
+              >
+                宽松 · 过早点击不致死，连续 3 次失败
+              </button>
+              <button
+                type="button"
+                class="preset-btn"
+                :class="{ active: judgeMode === 'strict' }"
+                @click="emit('setJudgeMode', 'strict')"
+              >
+                严格 · 拍外点击立即失败
+              </button>
+            </div>
+          </div>
+
+          <div class="sub-block">
+            <div class="switch-label">速度挑战</div>
+            <div class="speed-grid">
+              <button
+                v-for="opt in SPEED_OPTIONS"
+                :key="opt"
+                type="button"
+                class="theme-chip speed-chip"
+                :class="{ active: speed === opt }"
+                @click="emit('setSpeed', opt)"
+              >
+                {{ opt }}×
+              </button>
+            </div>
+          </div>
         </section>
 
         <!-- 延迟校准 -->
         <section class="card">
           <div class="section-head">
-            <span class="section-title">延迟校准</span>
-            <button class="link-btn" type="button" @click="emit('resetLags')">归零</button>
+            <span class="section-title">延迟校准（-300 ~ +300 ms）</span>
+            <button class="link-btn" type="button" @click="emit('resetOffset')">归零</button>
           </div>
           <OffsetControls
-            :input-lag-ms="inputLagMs"
-            :audio-lag-ms="audioLagMs"
-            @adjust="(kind, delta) => emit('adjustLag', kind, delta)"
+            :offset-ms="offsetMs"
+            @adjust="(delta) => emit('adjustOffset', delta)"
+            @set-offset="(val) => emit('setOffset', val)"
+            @beat-tick="emit('previewSfx')"
           />
         </section>
       </div>
@@ -598,6 +709,67 @@ defineExpose({
   background: var(--dsh-accent, #2f6fed);
   border-color: transparent;
   color: var(--dsh-on-accent, #fff);
+}
+
+.sub-block {
+  border-top: 1px solid var(--dsh-border, #e5e5e5);
+  margin-top: 8px;
+  padding-top: 10px;
+}
+
+.mode-list {
+  margin-top: 6px;
+}
+
+.speed-grid {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.speed-chip {
+  justify-content: center;
+  font-family: var(--dsh-mono, ui-monospace, monospace);
+}
+
+.volume-row {
+  padding: 6px 0 4px;
+}
+
+.volume-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.volume-val {
+  font: 700 12px / 1 var(--dsh-mono, ui-monospace, monospace);
+  color: var(--dsh-text-2, #555);
+  font-variant-numeric: tabular-nums;
+}
+
+.volume-slider {
+  width: 100%;
+  accent-color: var(--dsh-accent, #2f6fed);
+  cursor: pointer;
+}
+
+.volume-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hitsound-grid {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.hitsound-chip {
+  justify-content: center;
 }
 
 .theme-grid {
