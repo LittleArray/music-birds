@@ -29,6 +29,8 @@ const {
   speed,
   accuracy,
   progress,
+  songSec,
+  totalSec,
   results,
   trackRecord,
   checkpointLabel,
@@ -94,6 +96,8 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :best="bestHud"
       :accuracy="accuracy"
       :progress="progress"
+      :song-sec="songSec"
+      :total-sec="totalSec"
       :speed="speed"
     />
 

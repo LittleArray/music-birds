@@ -251,10 +251,15 @@ export function getCameraTransform(
   const shakeY = ny * shake * maxOffset;
   const shakeRot = nr * shake * 0.048;
 
+  const aspect = width / Math.max(1, height);
+  // 竖屏/窄屏（移动端）自动拉远镜头并略微前移视野，确保有足够的读谱提前量
+  const viewZoom = aspect < 1.1 ? Math.max(0.56, aspect / 1.1) : 1;
+  const aheadShiftX = viewZoom < 1 ? -(1 - viewZoom) * width * 0.34 : 0;
+
   return {
-    zoom: cam.zoom * cam.scriptZoom,
+    zoom: cam.zoom * cam.scriptZoom * viewZoom,
     tilt: cam.tilt + (cam.scriptRotateDeg * Math.PI) / 180 + shakeRot,
-    tx: cam.panX + cam.scriptPanX * height + cam.kickX + shakeX,
+    tx: cam.panX + cam.scriptPanX * height + cam.kickX + shakeX + aheadShiftX,
     ty: cam.panY + cam.scriptPanY * height + cam.kickY + shakeY,
     chromaPx: cam.chroma * Math.min(width, height) * 0.014,
   };

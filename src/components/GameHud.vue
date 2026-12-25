@@ -1,5 +1,7 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue';
+
+const props = defineProps<{
   visible: boolean;
   title?: string;
   score: number;
@@ -7,8 +9,23 @@ defineProps<{
   best: number;
   accuracy: number;
   progress: number;
+  songSec: number;
+  totalSec: number;
   speed: number;
 }>();
+
+function formatMinSec(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${rem < 10 ? '0' : ''}${rem}s`;
+}
+
+const timeLabel = computed(() =>
+  props.totalSec > 0
+    ? `${formatMinSec(props.songSec)} / ${formatMinSec(props.totalSec)}`
+    : formatMinSec(props.songSec),
+);
 </script>
 
 <template>
@@ -19,9 +36,13 @@ defineProps<{
     <div class="score-wrap">
       <div v-if="title" class="track-title" :title="title">{{ title }}</div>
       <div :key="score" class="score" :class="{ pop: score > 0 }">{{ score }}</div>
-      <div class="besthud">最高 {{ best }}</div>
+      <div class="besthud">已过管道 · 最高 {{ best }}</div>
       <div class="meta-line">
-        <span>精准度 {{ accuracy.toFixed(2) }}% · 完成 {{ progress }}%</span>
+        <span>{{ timeLabel }}</span>
+        <span>·</span>
+        <span>精准度 {{ accuracy.toFixed(2) }}%</span>
+        <span>·</span>
+        <span>{{ progress }}%</span>
         <span v-if="speed !== 1" class="speed-badge">×{{ speed }}</span>
       </div>
       <div v-if="combo >= 2" :key="combo" class="combo">{{ combo }} COMBO</div>

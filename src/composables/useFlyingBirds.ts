@@ -137,6 +137,8 @@ export function useFlyingBirds(
   );
   const accuracy = ref(100);
   const progress = ref(0);
+  const songSec = ref(0);
+  const totalSec = ref(0);
   const won = ref(false);
   const lastCheckpointRef = ref(-1);
   const results = ref<ResultSummary | null>(null);
@@ -407,6 +409,8 @@ export function useFlyingBirds(
     combo.value = 0;
     accuracy.value = 100;
     progress.value = 0;
+    songSec.value = 0;
+    totalSec.value = sim.level ? Math.max(0, Math.round(sim.level.endT)) : 0;
     results.value = null;
     loadTrackRecord();
     syncThemeColors(0, false);
@@ -888,6 +892,8 @@ export function useFlyingBirds(
     combo.value = 0;
     accuracy.value = 100;
     progress.value = 0;
+    songSec.value = 0;
+    totalSec.value = sim.level ? Math.max(0, Math.round(sim.level.endT)) : 0;
     results.value = null;
     sim.golden = false;
     sim.won = false;
@@ -1009,6 +1015,7 @@ export function useFlyingBirds(
     }
     sim.checkpointUses += 1;
     results.value = null;
+    songSec.value = Math.max(0, Math.floor(sim.song));
     progress.value = Math.round((sim.nextBeat / lv.N) * 100);
     hideOverlay();
     enterResumeCountdown();
@@ -1113,6 +1120,10 @@ export function useFlyingBirds(
     }
     sim.song += dt;
     const song = sim.song;
+    const flooredSec = Math.max(0, Math.floor(song));
+    if (flooredSec !== songSec.value) {
+      songSec.value = flooredSec;
+    }
 
     // Smooth vertical camera follow in world Y so constant flap & crisp gravity stay centered
     const targetCamY = pathYAt(lv.path, song) - 0.44;
@@ -1654,6 +1665,8 @@ export function useFlyingBirds(
     speed,
     accuracy,
     progress,
+    songSec,
+    totalSec,
     results,
     trackRecord,
     checkpointLabel,

@@ -157,6 +157,7 @@ function drawPipes(
   H: number,
   S: SimulationState,
   C: ThemeColors,
+  effectiveZoom: number,
 ): void {
   const lv = S.level;
   if (!lv) return;
@@ -166,8 +167,8 @@ function drawPipes(
   const gh = H * GROUND_H;
   const topBleed = H * 1.5;
   const birdXPx = W * BIRD_X_W;
-  const zoomScale = Math.max(0.35, S.camera.scriptZoom * S.camera.zoom);
-  const cullMargin = Math.max(W, H) * (1 / zoomScale);
+  const zoomScale = Math.max(0.25, effectiveZoom);
+  const cullMargin = Math.max(W, H) * (1.2 / zoomScale);
 
   for (const pipe of lv.pipes) {
     const cx = birdXPx + SPEED_H * (pipe.t - S.song) * H;
@@ -703,14 +704,15 @@ function drawPathGuide(
   H: number,
   S: SimulationState,
   C: ThemeColors,
+  effectiveZoom: number,
 ): void {
   const lv = S.level;
   if (!lv || !lv.beats.length) return;
   const song = S.song;
   const baseR = H * R_H;
   const birdXPx = W * BIRD_X_W;
-  const zoomScale = Math.max(0.35, S.camera.scriptZoom * S.camera.zoom);
-  const extraVis = Math.max(W, H) * Math.max(0, 1 / zoomScale - 0.8);
+  const zoomScale = Math.max(0.25, effectiveZoom);
+  const extraVis = Math.max(W, H) * Math.max(0, 1.25 / zoomScale - 0.5);
   const maxVisibleX = W + baseR * 4 + extraVis;
   const minVisibleX = -baseR * 4 - extraVis;
 
@@ -937,7 +939,7 @@ export function drawGameFrame(
   drawHills(g, W, H, S, C);
 
   if (S.mode !== 'ready' && S.level) {
-    drawPipes(g, W, H, S, C);
+    drawPipes(g, W, H, S, C, cam.zoom);
     drawGround(g, W, H, S, C);
     drawTrail(g, H, S, C);
     drawParts(g, S, C);
@@ -945,7 +947,7 @@ export function drawGameFrame(
     drawClicks(g, H, S, C);
     drawBird(g, W, H, S, C, cam.chromaPx);
     drawOrbiter(g, W, H, S, C);
-    drawPathGuide(g, W, H, S, C);
+    drawPathGuide(g, W, H, S, C, cam.zoom);
     drawFloatingTexts(g, H, S, C);
   } else {
     drawGround(g, W, H, S, C);
