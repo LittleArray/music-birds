@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineProps<{
   visible: boolean;
+  title?: string;
   score: number;
   combo: number;
   best: number;
@@ -16,6 +17,7 @@ defineProps<{
       <div class="progress-fill" :style="{ width: `${Math.max(0, Math.min(100, progress))}%` }" />
     </div>
     <div class="score-wrap">
+      <div v-if="title" class="track-title" :title="title">{{ title }}</div>
       <div :key="score" class="score" :class="{ pop: score > 0 }">{{ score }}</div>
       <div class="besthud">最高 {{ best }}</div>
       <div class="meta-line">
@@ -57,10 +59,28 @@ defineProps<{
 
 .score-wrap {
   position: absolute;
-  top: 14px;
+  top: 12px;
   left: 0;
   right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
+}
+
+.track-title {
+  max-width: min(60vw, 360px);
+  margin-bottom: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-surface, #fff) 72%, transparent);
+  color: var(--dsh-text-2, #555);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .score {

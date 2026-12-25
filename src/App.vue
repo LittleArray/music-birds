@@ -88,6 +88,7 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
 
     <GameHud
       :visible="hudVisible"
+      :title="activeTrackInfo.rawTitle"
       :score="score"
       :combo="combo"
       :best="bestHud"

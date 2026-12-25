@@ -179,8 +179,10 @@ export function useFlyingBirds(
 
   const activeTrackInfo = computed(() => {
     const bm = activeBeatmap.value;
+    const rawTitle = bm.title?.trim() || '';
     return {
-      title: bm.title || '未命名乐谱',
+      title: rawTitle || '未命名乐谱',
+      rawTitle,
       bpm: bm.bpm,
       beatCount: countBeatmapTaps(bm),
       hasAudio: Boolean(bm.audioUrl),
