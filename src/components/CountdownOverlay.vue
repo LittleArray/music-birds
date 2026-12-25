@@ -8,7 +8,7 @@ defineProps<{
 <template>
   <div class="countdown" :class="{ show: visible }" role="status" aria-live="polite">
     <small>准备</small>
-    <b>{{ count }}</b>
+    <b :key="count">{{ count }}</b>
   </div>
 </template>
 
@@ -39,11 +39,27 @@ defineProps<{
   color: var(--dsh-accent, #2f6fed);
   font: 700 68px / 0.95 var(--dsh-mono, ui-monospace, monospace);
   letter-spacing: -0.04em;
+  animation: count-slam 0.38s cubic-bezier(0.18, 1.35, 0.32, 1);
 }
 
 .countdown small {
   color: var(--dsh-text-2, #555);
   font: 600 12px var(--dsh-font, system-ui, sans-serif);
   letter-spacing: 0.12em;
+}
+
+@keyframes count-slam {
+  0% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 </style>

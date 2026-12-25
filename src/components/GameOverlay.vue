@@ -66,6 +66,12 @@ const emit = defineEmits<{
   border: 1px solid var(--dsh-border, #e5e5e5);
   border-radius: calc(var(--dsh-radius, 12px) + 4px);
   box-shadow: 0 14px 34px color-mix(in srgb, var(--dsh-text, #111) 16%, transparent);
+  transform: translateY(14px) scale(0.94);
+  transition: transform 0.24s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.overlay.show .panel {
+  transform: translateY(0) scale(1);
 }
 
 .panel h1 {

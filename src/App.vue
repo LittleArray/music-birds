@@ -13,6 +13,7 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 
 const {
   score,
+  combo,
   best,
   bestHud,
   muted,
@@ -40,7 +41,7 @@ const {
   <div ref="stageRef" class="stage" @pointerdown="handleStagePointerDown">
     <canvas ref="canvasRef" role="img" aria-label="飞鸟越过管道的小游戏画面" />
 
-    <GameHud :visible="hudVisible" :score="score" :best="bestHud" />
+    <GameHud :visible="hudVisible" :score="score" :combo="combo" :best="bestHud" />
 
     <TopControls
       :muted="muted"

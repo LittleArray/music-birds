@@ -1,0 +1,180 @@
+export interface CameraState {
+  zoom: number;
+  zoomTarget: number;
+  zoomVel: number;
+  tilt: number;
+  tiltTarget: number;
+  tiltVel: number;
+  panX: number;
+  panY: number;
+  kickX: number;
+  kickY: number;
+  trauma: number;
+  shakeTime: number;
+  chroma: number;
+  flash: number;
+  flashColor: 'accent' | 'warning' | 'danger' | 'white';
+}
+
+export interface CameraTransform {
+  zoom: number;
+  tilt: number;
+  tx: number;
+  ty: number;
+  chromaPx: number;
+}
+
+export function createCameraState(): CameraState {
+  return {
+    zoom: 1,
+    zoomTarget: 1,
+    zoomVel: 0,
+    tilt: 0,
+    tiltTarget: 0,
+    tiltVel: 0,
+    panX: 0,
+    panY: 0,
+    kickX: 0,
+    kickY: 0,
+    trauma: 0,
+    shakeTime: 0,
+    chroma: 0,
+    flash: 0,
+    flashColor: 'white',
+  };
+}
+
+export function resetCamera(cam: CameraState, startZoom = 1): void {
+  cam.zoom = startZoom;
+  cam.zoomTarget = 1;
+  cam.zoomVel = 0;
+  cam.tilt = 0;
+  cam.tiltTarget = 0;
+  cam.tiltVel = 0;
+  cam.panX = 0;
+  cam.panY = 0;
+  cam.kickX = 0;
+  cam.kickY = 0;
+  cam.trauma = 0;
+  cam.chroma = 0;
+  cam.flash = 0;
+}
+
+export function punchZoom(cam: CameraState, impulse: number): void {
+  cam.zoomVel += impulse;
+}
+
+export function punchTilt(cam: CameraState, impulse: number): void {
+  cam.tiltVel += impulse;
+}
+
+export function punchKick(cam: CameraState, dx: number, dy: number): void {
+  cam.kickX += dx;
+  cam.kickY += dy;
+}
+
+export function addTrauma(cam: CameraState, amount: number): void {
+  cam.trauma = Math.min(1, cam.trauma + amount);
+}
+
+export function triggerFlash(
+  cam: CameraState,
+  intensity: number,
+  color: CameraState['flashColor'] = 'white',
+): void {
+  cam.flash = Math.max(cam.flash, intensity);
+  cam.flashColor = color;
+}
+
+export function triggerChroma(cam: CameraState, amount: number): void {
+  cam.chroma = Math.max(cam.chroma, amount);
+}
+
+export function updateCamera(
+  cam: CameraState,
+  dt: number,
+  birdY: number,
+  birdVy: number,
+  combo: number,
+  isPlaying: boolean,
+  reducedMotion: boolean,
+): void {
+  if (reducedMotion) {
+    cam.zoom = 1;
+    cam.tilt = 0;
+    cam.panX = 0;
+    cam.panY = 0;
+    cam.kickX = 0;
+    cam.kickY = 0;
+    cam.trauma = Math.max(0, cam.trauma - dt * 3);
+    cam.chroma = 0;
+    cam.flash = Math.max(0, cam.flash - dt * 4);
+    return;
+  }
+
+  cam.shakeTime += dt;
+
+  // Dynamic zoom target: subtle combo lean-in during active play
+  const comboLean = isPlaying ? Math.min(0.04, combo * 0.0014) : 0;
+  cam.zoomTarget = 1 + comboLean;
+
+  // Spring-damper for zoom
+  const zoomStiffness = 190;
+  const zoomDamping = 17;
+  const zoomForce = (cam.zoomTarget - cam.zoom) * zoomStiffness;
+  cam.zoomVel += (zoomForce - cam.zoomVel * zoomDamping) * dt;
+  cam.zoom = Math.max(0.94, Math.min(1.16, cam.zoom + cam.zoomVel * dt));
+
+  // Subtle banking tilt from bird vertical velocity
+  cam.tiltTarget = isPlaying ? Math.max(-0.028, Math.min(0.028, birdVy * 0.018)) : 0;
+  const tiltStiffness = 150;
+  const tiltDamping = 15;
+  const tiltForce = (cam.tiltTarget - cam.tilt) * tiltStiffness;
+  cam.tiltVel += (tiltForce - cam.tiltVel * tiltDamping) * dt;
+  cam.tilt = Math.max(-0.09, Math.min(0.09, cam.tilt + cam.tiltVel * dt));
+
+  // Gentle vertical follow so camera breathes with altitude
+  const targetPanY = isPlaying ? (0.48 - birdY) * 20 : 0;
+  const followLerp = Math.min(1, dt * 6);
+  cam.panY += (targetPanY - cam.panY) * followLerp;
+  cam.panX += (0 - cam.panX) * followLerp;
+
+  // Exponential decay on directional recoil kick
+  const kickDecay = Math.exp(-16 * dt);
+  cam.kickX *= kickDecay;
+  cam.kickY *= kickDecay;
+
+  // Quadratic trauma decay
+  cam.trauma = Math.max(0, cam.trauma - dt * 1.9);
+
+  // Chromatic aberration & flash decay
+  cam.chroma = Math.max(0, cam.chroma - dt * 3.4);
+  cam.flash = Math.max(0, cam.flash - dt * 3.8);
+}
+
+export function getCameraTransform(
+  cam: CameraState,
+  width: number,
+  height: number,
+): CameraTransform {
+  const shake = cam.trauma * cam.trauma;
+  const t = cam.shakeTime;
+
+  // Smooth multi-frequency pseudo-noise for crisp tactile shake
+  const nx = Math.sin(t * 73.1) * 0.6 + Math.cos(t * 131.7) * 0.4;
+  const ny = Math.cos(t * 89.3) * 0.6 + Math.sin(t * 149.9) * 0.4;
+  const nr = Math.sin(t * 61.7 + 1.3) * 0.7 + Math.cos(t * 113.3) * 0.3;
+
+  const maxOffset = Math.min(width, height) * 0.026;
+  const shakeX = nx * shake * maxOffset;
+  const shakeY = ny * shake * maxOffset;
+  const shakeRot = nr * shake * 0.048;
+
+  return {
+    zoom: cam.zoom,
+    tilt: cam.tilt + shakeRot,
+    tx: cam.panX + cam.kickX + shakeX,
+    ty: cam.panY + cam.kickY + shakeY,
+    chromaPx: cam.chroma * Math.min(width, height) * 0.014,
+  };
+}

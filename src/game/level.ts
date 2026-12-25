@@ -1,7 +1,7 @@
 import { NANATSUKAZE_BEATMAP } from './beatmaps/nanatsukaze';
 import {
+  BASE_GRAVITY,
   DEFAULT_BEATMAP,
-  FIT,
   GATE_HALF,
   GROUND_TOP,
   HIT_WINDOW,
@@ -138,40 +138,47 @@ export function buildLevel(
   }
   const sumT = intervals.reduce((a, t) => a + t, 0);
   const ratio = sumT > 1e-9 ? intervals.reduce((a, t) => a + t * t, 0) / sumT : 0.5;
-  const span = GROUND_TOP - 2 * R_H;
 
-  function simulate(grav: number, flap: number, y0: number): PathPoint[] {
-    let y = y0;
-    let vy = 0;
+  function tryBuildWithGravity(gravity: number): Omit<LevelData, 'pipes'> | null {
+    // 为每一拍规划安全且富有律动起伏的目标高度，保证高重力下既利落又不撞顶/落地
+    const targets: number[] = [];
+    for (let i = 0; i < N; i++) {
+      const dtNext = i + 1 < N ? Math.max(0.08, taps[i + 1] - taps[i]) : 0.42;
+      const apexRise = (gravity * dtNext * dtNext) / 8;
+      const minSafeY = R_H + MIN_PIPE + PIPE_MARGIN + apexRise;
+      const wave = 0.46 + 0.11 * Math.sin(i * 0.55);
+      targets.push(Math.max(Math.min(wave, 0.68), Math.min(0.68, minSafeY)));
+    }
+
+    const yStart = 0.52;
+    const dt0 = Math.max(0.12, taps[0]);
+    const vyStart = Math.min(
+      -0.12,
+      Math.max(-1.6, (targets[0] - yStart) / dt0 - 0.5 * gravity * dt0),
+    );
+
+    const path: PathPoint[] = [{ t: 0, y: yStart }];
+    const flaps: number[] = new Array(N);
+    let y = yStart;
+    let vy = vyStart;
     let t = 0;
     let ti = 0;
-    const out: PathPoint[] = [{ t: 0, y }];
+
     while (t < endT - 1e-12) {
       while (ti < N && taps[ti] <= t + 1e-12) {
-        vy = flap;
+        const dtNext = ti + 1 < N ? Math.max(0.08, taps[ti + 1] - taps[ti]) : 0.42;
+        const yNext = ti + 1 < N ? targets[ti + 1] : 0.48;
+        const vReq = (yNext - y) / dtNext - 0.5 * gravity * dtNext;
+        const clampedFlap = Math.min(-0.22, Math.max(-1.65, vReq));
+        flaps[ti] = clampedFlap;
+        vy = clampedFlap;
         ti++;
       }
-      vy = Math.min(vy + grav * STEP, MAXFALL);
+      vy = Math.min(vy + gravity * STEP, MAXFALL);
       y += vy * STEP;
       t += STEP;
-      out.push({ t, y });
+      path.push({ t, y });
     }
-    return out;
-  }
-
-  const shape = simulate(1, -0.5 * ratio, 0.5);
-  let shapeMin = Infinity;
-  let shapeMax = -Infinity;
-  for (const p of shape) {
-    if (p.y < shapeMin) shapeMin = p.y;
-    if (p.y > shapeMax) shapeMax = p.y;
-  }
-  const shapeSpan = shapeMax - shapeMin;
-
-  function tryBuild(fit: number): Omit<LevelData, 'pipes'> | null {
-    const gravity = shapeSpan > 1e-9 ? (span * fit) / shapeSpan : 1;
-    const flap = -0.5 * gravity * ratio;
-    const path = simulate(gravity, flap, 0.5);
 
     let pMin = Infinity;
     let pMax = -Infinity;
@@ -180,35 +187,25 @@ export function buildLevel(
       if (p.y > pMax) pMax = p.y;
     }
 
-    const maxShift = pMin - (R_H + MIN_CLEAR);
-    if (maxShift < 0) return null;
-
-    // 给管道上下留空间：最低的轨迹点下方仍能放下最矮的底管。
-    const targetMax = GROUND_TOP - MIN_PIPE - HR_H - PIPE_MARGIN;
-    let shiftUp = Math.max(0, pMax - targetMax);
-    if (shiftUp > maxShift) shiftUp = maxShift;
-
-    const finalPath = path.map((p) => ({ t: p.t, y: p.y - shiftUp }));
-    let fMin = Infinity;
-    let fMax = -Infinity;
-    for (const p of finalPath) {
-      if (p.y < fMin) fMin = p.y;
-      if (p.y > fMax) fMax = p.y;
-    }
-
-    if (fMin < R_H - 1e-9 || fMax > GROUND_TOP - R_H - MIN_CLEAR + 1e-9) {
+    if (pMin < R_H + MIN_CLEAR - 1e-9 || pMax > GROUND_TOP - R_H - MIN_CLEAR + 1e-9) {
       return null;
     }
 
-    const beats = taps.map((t) => ({ t, y: pathYAt(finalPath, t) }));
+    const beats = taps.map((tapT, idx) => ({
+      t: tapT,
+      y: pathYAt(path, tapT),
+      flap: flaps[idx] ?? -0.5 * gravity * ratio,
+    }));
+
     return {
       title: beatmap.title,
       audioUrl: beatmap.audioUrl,
       gravity,
-      flap,
-      path: finalPath,
+      flap: -0.5 * gravity * ratio,
+      path,
       beats,
-      yStart: finalPath[0].y,
+      yStart,
+      vyStart,
       endT,
       N,
       ratio,
@@ -220,11 +217,11 @@ export function buildLevel(
     };
   }
 
-  let fit = FIT;
+  let gravity = BASE_GRAVITY;
   let built: Omit<LevelData, 'pipes'> | null = null;
   for (let k = 0; k < 10 && !built; k++) {
-    built = tryBuild(fit);
-    if (!built) fit *= 0.9;
+    built = tryBuildWithGravity(gravity);
+    if (!built) gravity *= 0.88;
   }
   if (!built) return null;
 

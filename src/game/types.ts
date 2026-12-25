@@ -1,3 +1,6 @@
+import type { CameraState } from './camera';
+import type { EffectsState } from './effects';
+
 export type GameMode = 'ready' | 'prep' | 'play' | 'paused' | 'over';
 
 export type DeathReason = 'miss' | 'extra' | 'pipe' | 'ground';
@@ -26,6 +29,7 @@ export interface PathPoint {
 export interface BeatPoint {
   t: number;
   y: number;
+  flap: number;
 }
 
 export interface Pipe {
@@ -33,6 +37,7 @@ export interface Pipe {
   gapTop: number;
   gapBottom: number;
   cleared: boolean;
+  clearFlash?: number;
 }
 
 export interface LevelData {
@@ -44,6 +49,7 @@ export interface LevelData {
   beats: BeatPoint[];
   pipes: Pipe[];
   yStart: number;
+  vyStart: number;
   endT: number;
   N: number;
   ratio: number;
@@ -131,4 +137,6 @@ export interface SimulationState {
   clouds: Cloud[];
   bird: BirdState;
   level: LevelData | null;
+  camera: CameraState;
+  fx: EffectsState;
 }
