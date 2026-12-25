@@ -167,11 +167,11 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 
 ---
 
-## 自动制谱脚本
+## 自动制谱与自动运镜脚本
 
-### 清晰拍点模式（推荐）
+### 1. 相位锁定自动制谱（推荐）
 
-[scripts/generate-beatmap.py](../scripts/generate-beatmap.py) 会跟踪全曲节拍网格，并在 200–8000Hz 中高频段按局部能量基线筛选明显、未被其他声音掩盖的起音，再用最小间隔控制难度。默认相邻拍点至少间隔 `0.75s`，内部空白最长 `1.5s`，拍点会吸附到 30ms 内的起音峰值：
+[scripts/generate-beatmap.py](../scripts/generate-beatmap.py) 通过高精度相位梳状滤波定速，并自动判别恒定速与变速曲目（恒定速锁定精确网格，变速/自由拍曲目切换高紧度动态网格），再按 4 拍小节强弱拍相位锁定生成谱面（杜绝 3 拍跳导致的正反拍翻转）。默认还会自动联动 [scripts/generate-choreography.py](../scripts/generate-choreography.py) 一键生成运镜、主题切换与分段音效：
 
 ```bash
 python3 scripts/generate-beatmap.py \
@@ -182,14 +182,30 @@ python3 scripts/generate-beatmap.py \
   --export-name MY_SONG_BEATMAP
 ```
 
-- 适合大多数歌曲，尤其是底鼓不突出、或底鼓会被其他声音盖住的歌。
-- 用 `--min-gap` / `--max-gap` 可进一步调难度；`--first-beat` 控制第一拍时间。
-- 如果自动速度锁到了高倍细分（例如 92 BPM 的歌被识别成 123 BPM），加 `--bpm-hint 92` 提供初始速度；实际拍点仍跟随音频。
-- 依赖：`ffmpeg`，以及 Python 包 `numpy`、`scipy`、`librosa`、`soundfile`。
+常用参数：
+- `--density easy|normal|full`：控制密度（默认 `normal`：主副歌每 1 拍、前奏/间奏平滑降为同相位每 2 拍；`easy` 快歌全程同相位每 2 拍）。
+- `--demucs`：启用 Demucs (`htdemucs`) 先分离鼓轨再跟踪定拍（CPU 较慢但复杂混音精度最高）。
+- `--bpm-hint <BPM>` / `--dynamic-grid`：手动指定参考 BPM 或强制动态网格。
+- `--preview-audio out.mp3`：导出将木鱼节拍器叠在原曲上的试听音频，方便快速听测校准。
+- `--palette auto|bright|neon|warm|nature` / `--intensity subtle|normal|wild` / `--no-choreography`：控制或跳过自动运镜、主题与音效生成。
+- 依赖：`ffmpeg`，以及 Python 包 `numpy`、`scipy`、`librosa`、`soundfile`（使用 `--demucs` 时另需 `torch`、`demucs`）。
 
-### 低频鼓点模式（旧版）
+### 2. 独立自动运镜 / 主题 / 分段音效脚本
 
-[scripts/generate-kick-beatmap.py](../scripts/generate-kick-beatmap.py) 使用 Demucs (`htdemucs`) 分离鼓轨并提取 30–150Hz 低频底鼓。适合底鼓本身非常清晰、且希望完全贴合鼓点的歌曲（例如内置《空耳 - ナナツカゼ》）：
+[scripts/generate-choreography.py](../scripts/generate-choreography.py) 可单独对任意已有 `.ts` 或 `.json` 乐谱运行，根据音频响度、低频能量、频谱亮度与拍点密度自动划分乐句段落，生成 `theme`、`events`（含 Drop 硬切与高潮 360° 桶滚）以及 `hitSound` / `hitSounds`：
+
+```bash
+# 默认原地更新谱面文件，也可用 -o 指定新输出路径
+python3 scripts/generate-choreography.py \
+  path/to/song.mp3 \
+  src/game/beatmaps/my-song.ts \
+  --palette auto \
+  --intensity normal
+```
+
+### 3. 低频底鼓模式（旧版）
+
+[scripts/generate-kick-beatmap.py](../scripts/generate-kick-beatmap.py) 使用 Demucs (`htdemucs`) 分离鼓轨并提取 30–150Hz 低频底鼓。适合底鼓本身非常清晰、且希望完全贴合底鼓瞬态的歌曲（例如内置《空耳 - ナナツカゼ》）：
 
 ```bash
 python3 scripts/generate-kick-beatmap.py \
