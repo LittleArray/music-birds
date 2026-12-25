@@ -16,18 +16,18 @@ import {
   AUDIO_LAG_MIN,
   BIRD_X_W,
   GOLDEN_SCORE_THRESHOLD,
+  GROUND_TILE_H,
   GROUND_TOP,
   HIT_WINDOW,
   HR_H,
   INPUT_LAG_MAX,
   INPUT_LAG_MIN,
   MAXFALL,
-  PIPE_W_W,
+  PIPE_W_H,
   PREP_SECONDS,
   R_H,
-  SPEED_W,
+  SPEED_H,
   STEP,
-  WORLD_W,
 } from '../game/constants';
 import {
   createEffectsState,
@@ -42,11 +42,20 @@ import {
   updateEffects,
   type JudgmentKind,
 } from '../game/effects';
-import { buildLevel } from '../game/level';
+import {
+  countBeatmapTaps,
+  parseBeatmapJson,
+  PRESET_BEATMAPS,
+} from '../game/beatmapLoader';
+import {
+  buildLevel,
+  getActiveBeatmap,
+} from '../game/level';
 import { drawGameFrame } from '../game/renderer';
 import { clamp, storage } from '../game/storage';
 import { observeHostTheme, readThemeColors } from '../game/theme';
 import type {
+  Beatmap,
   DeathReason,
   GameMode,
   OverlayState,
@@ -81,6 +90,41 @@ export function useFlyingBirds(
 
   const bloomActive = ref(false);
   const bloomKey = ref(0);
+
+  const settingsOpen = ref(false);
+  const activePresetId = ref<string>('nanatsukaze');
+  const customBeatmap = ref<Beatmap | null>(null);
+  const customAudioName = ref<string>('');
+  let customAudioObjectUrl: string | null = null;
+
+  const activeBeatmap = computed<Beatmap>(() => {
+    let base: Beatmap;
+    if (activePresetId.value === 'custom' && customBeatmap.value) {
+      base = customBeatmap.value;
+    } else {
+      const found = PRESET_BEATMAPS.find((p) => p.id === activePresetId.value);
+      base = found ? found.beatmap : getActiveBeatmap();
+    }
+    if (customAudioObjectUrl) {
+      return { ...base, audioUrl: customAudioObjectUrl };
+    }
+    return base;
+  });
+
+  const activeTrackInfo = computed(() => {
+    const bm = activeBeatmap.value;
+    return {
+      title: bm.title || '未命名乐谱',
+      bpm: bm.bpm,
+      beatCount: countBeatmapTaps(bm),
+      hasAudio: Boolean(bm.audioUrl),
+      audioLabel: customAudioObjectUrl
+        ? `本地音频：${customAudioName.value || '已导入'}`
+        : bm.audioUrl
+          ? '内置音频'
+          : '无音频（仅音效）',
+    };
+  });
 
   const overlay = reactive<OverlayState>({
     visible: true,
@@ -172,22 +216,111 @@ export function useFlyingBirds(
   }
 
   function buildAndUseLevel(): void {
-    sim.level = buildLevel(sim.inputLagMs, sim.audioLagMs);
+    sim.level = buildLevel(sim.inputLagMs, sim.audioLagMs, activeBeatmap.value);
     sim.nextBeat = 0;
     sim.score = 0;
     score.value = 0;
     combo.value = 0;
   }
 
+  function refreshReadyState(): void {
+    sound.stopBgm();
+    buildAndUseLevel();
+    setMode('ready');
+    sim.won = false;
+    sim.golden = false;
+    sim.song = 0;
+    sim.acc = 0;
+    sim.parts = [];
+    sim.clicks = [];
+    resetEffects(sim.fx);
+    resetCamera(sim.camera, 1);
+    sim.bird.x = width * BIRD_X_W;
+    sim.bird.y = 0.45;
+    sim.bird.vy = 0;
+    sim.bird.rot = 0;
+    showOverlay('Flying Birds', readyTip(), '开始游戏');
+    draw();
+  }
+
+  function openSettings(): void {
+    if (sim.mode === 'play') {
+      pauseGame();
+    }
+    settingsOpen.value = true;
+  }
+
+  function closeSettings(): void {
+    settingsOpen.value = false;
+  }
+
+  function selectPreset(presetId: string): void {
+    if (presetId === 'custom' && !customBeatmap.value) return;
+    activePresetId.value = presetId;
+    storage.set('presetId', presetId);
+    refreshReadyState();
+    showToast(`已切换：${activeTrackInfo.value.title}`);
+  }
+
+  function importBeatmapText(rawText: string, fallbackTitle?: string): { ok: boolean; error?: string } {
+    const parsed = parseBeatmapJson(rawText, fallbackTitle);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    customBeatmap.value = parsed.beatmap;
+    activePresetId.value = 'custom';
+    storage.set('presetId', 'custom');
+    storage.set('customBeatmap', JSON.stringify(parsed.beatmap));
+    refreshReadyState();
+    showToast(`已导入乐谱：${parsed.beatmap.title || '自定义乐谱'}（${parsed.beatCount} 拍）`);
+    return { ok: true };
+  }
+
+  function importAudioFile(file: File): void {
+    if (customAudioObjectUrl) {
+      URL.revokeObjectURL(customAudioObjectUrl);
+    }
+    customAudioObjectUrl = URL.createObjectURL(file);
+    customAudioName.value = file.name;
+    sound.prepareBgm(customAudioObjectUrl);
+    if (sim.mode === 'ready' || sim.mode === 'over') {
+      refreshReadyState();
+    }
+    showToast(`已导入音频：${file.name}`);
+  }
+
+  function clearCustomAudio(): void {
+    if (customAudioObjectUrl) {
+      URL.revokeObjectURL(customAudioObjectUrl);
+      customAudioObjectUrl = null;
+    }
+    customAudioName.value = '';
+    sound.stopBgm();
+    if (sim.mode === 'ready' || sim.mode === 'over') {
+      refreshReadyState();
+    }
+    showToast('已清除自定义音频');
+  }
+
+  function resetLags(): void {
+    inputLagMs.value = 0;
+    audioLagMs.value = 0;
+    sim.inputLagMs = 0;
+    sim.audioLagMs = 0;
+    storage.set('inputLagMs', 0);
+    storage.set('audioLagMs', 0);
+  }
+
   // ---------- clouds & sizing ----------
   function makeClouds(): void {
     sim.clouds = [];
-    for (let i = 0; i < 6; i++) {
+    const count = Math.max(6, Math.min(14, Math.round((width / Math.max(1, height)) * 6)));
+    for (let i = 0; i < count; i++) {
       sim.clouds.push({
         x: Math.random() * width,
         y: 0.08 + Math.random() * 0.36,
-        r: width * (0.045 + Math.random() * 0.05),
-        v: width * (0.012 + Math.random() * 0.02),
+        r: height * (0.034 + Math.random() * 0.038),
+        v: height * (0.01 + Math.random() * 0.016),
         a: 0.05 + Math.random() * 0.06,
       });
     }
@@ -225,8 +358,8 @@ export function useFlyingBirds(
       }
       for (const cl of sim.clouds) {
         cl.x *= sx;
-        cl.r *= sx;
-        cl.v *= sx;
+        cl.r *= sy;
+        cl.v *= sy;
       }
       for (const ck of sim.clicks) {
         ck.x *= sx;
@@ -271,8 +404,7 @@ export function useFlyingBirds(
   }
 
   function pipeOverlap(pipe: Pipe, song: number): boolean {
-    const cxw = BIRD_X_W + SPEED_W * (pipe.t - song);
-    return Math.abs(BIRD_X_W - cxw) < PIPE_W_W / 2 + HR_H / WORLD_W;
+    return Math.abs(SPEED_H * (pipe.t - song)) < PIPE_W_H / 2 + HR_H;
   }
 
   function addClick(origin: { x: number; y: number } | null): void {
@@ -518,7 +650,7 @@ export function useFlyingBirds(
     sim.bird.rot = 0;
     sim.bird.wing += dt * 9;
     updateClouds(dt, 1);
-    sim.ground = (sim.ground + width * 0.12 * dt) % (width * 0.14);
+    sim.ground = (sim.ground + height * 0.09 * dt) % (height * GROUND_TILE_H);
 
     const nextNum = Math.max(1, Math.ceil(sim.prepLeft));
     if (countdownNum.value !== nextNum) {
@@ -578,11 +710,11 @@ export function useFlyingBirds(
 
     // 计分按通过的管数，和拍点分开。
     const birdXPx = width * BIRD_X_W;
-    const pipeHalfPx = (width * PIPE_W_W) / 2;
+    const pipeHalfPx = (height * PIPE_W_H) / 2;
     const birdRadPx = height * HR_H;
     for (const pipe of lv.pipes) {
       if (pipe.cleared) continue;
-      const cx = (BIRD_X_W + SPEED_W * (pipe.t - song)) * width;
+      const cx = birdXPx + SPEED_H * (pipe.t - song) * height;
       if (cx + pipeHalfPx < birdXPx - birdRadPx) {
         pipe.cleared = true;
         pipe.clearFlash = 1;
@@ -626,7 +758,7 @@ export function useFlyingBirds(
       b.rot += (target - b.rot) * Math.min(1, dt * 12);
       b.wing += dt * 15;
     }
-    sim.ground = (sim.ground + SPEED_W * width * dt) % (width * 0.14);
+    sim.ground = (sim.ground + SPEED_H * height * dt) % (height * GROUND_TILE_H);
     updateClouds(dt, 1);
     updateClicks(dt);
 
@@ -638,7 +770,7 @@ export function useFlyingBirds(
         sim.parts.push({
           x: b.x - r * 1.1,
           y: b.y * height + (Math.random() - 0.5) * r * 1.4,
-          vx: -SPEED_W * width * 0.25,
+          vx: -SPEED_H * height * 0.25,
           vy: (Math.random() - 0.5) * height * 0.15,
           life: 0.55,
           max: 0.55,
@@ -656,7 +788,7 @@ export function useFlyingBirds(
     sim.shake = Math.max(0, sim.shake - dt * 2.2);
 
     if (sim.mode === 'ready') {
-      sim.ground = (sim.ground + width * 0.2 * dt) % (width * 0.14);
+      sim.ground = (sim.ground + height * 0.15 * dt) % (height * GROUND_TILE_H);
       updateClouds(dt, 1);
       const b = sim.bird;
       b.x = width * BIRD_X_W;
@@ -723,6 +855,7 @@ export function useFlyingBirds(
       frameDt,
       width,
       height,
+      SPEED_H * height,
       bx,
       by,
       sim.bird.rot,
@@ -766,8 +899,9 @@ export function useFlyingBirds(
   }
 
   function handleStagePointerDown(e: PointerEvent): void {
+    if (settingsOpen.value) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('button')) return;
+    if (target?.closest('button') || target?.closest('[data-settings-panel]')) return;
     e.preventDefault();
     if (sim.mode === 'ready') {
       startGame();
@@ -803,7 +937,7 @@ export function useFlyingBirds(
   }
 
   function adjustLag(kind: 'input' | 'audio', delta: number): void {
-    if (sim.mode !== 'ready' && sim.mode !== 'over') return;
+    if (sim.mode !== 'ready' && sim.mode !== 'over' && !settingsOpen.value) return;
     if (kind === 'input') {
       inputLagMs.value = clamp(inputLagMs.value + delta, INPUT_LAG_MIN, INPUT_LAG_MAX);
       sim.inputLagMs = inputLagMs.value;
@@ -816,6 +950,12 @@ export function useFlyingBirds(
   }
 
   function handleKeyDown(e: KeyboardEvent): void {
+    if (e.code === 'Escape' && settingsOpen.value) {
+      e.preventDefault();
+      closeSettings();
+      return;
+    }
+    if (settingsOpen.value) return;
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (e.repeat) return;
@@ -860,7 +1000,24 @@ export function useFlyingBirds(
       draw();
     });
 
-    sim.level = buildLevel(sim.inputLagMs, sim.audioLagMs);
+    // Restore persisted custom beatmap & preset selection if available
+    const savedCustom = storage.get('customBeatmap', '');
+    if (savedCustom) {
+      const parsed = parseBeatmapJson(savedCustom);
+      if (parsed.ok) {
+        customBeatmap.value = parsed.beatmap;
+      }
+    }
+    const savedPreset = storage.get('presetId', 'nanatsukaze');
+    if (
+      savedPreset === 'custom'
+        ? Boolean(customBeatmap.value)
+        : PRESET_BEATMAPS.some((p) => p.id === savedPreset)
+    ) {
+      activePresetId.value = savedPreset;
+    }
+
+    sim.level = buildLevel(sim.inputLagMs, sim.audioLagMs, activeBeatmap.value);
     sim.score = 0;
     score.value = 0;
     showOverlay('Flying Birds', readyTip(), '开始游戏');
@@ -878,6 +1035,10 @@ export function useFlyingBirds(
   onUnmounted(() => {
     stopLoop();
     sound.stopBgm();
+    if (customAudioObjectUrl) {
+      URL.revokeObjectURL(customAudioObjectUrl);
+      customAudioObjectUrl = null;
+    }
     window.clearTimeout(toastTimer);
     window.clearTimeout(bloomTimer);
     resizeObserver?.disconnect();
@@ -906,10 +1067,22 @@ export function useFlyingBirds(
     bloomActive,
     bloomKey,
     overlay,
+    settingsOpen,
+    activePresetId,
+    customBeatmap,
+    customAudioName,
+    activeTrackInfo,
     handleStagePointerDown,
     handleStartButtonClick,
     toggleTas,
     toggleSound,
     adjustLag,
+    resetLags,
+    openSettings,
+    closeSettings,
+    selectPreset,
+    importBeatmapText,
+    importAudioFile,
+    clearCustomAudio,
   };
 }

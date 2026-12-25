@@ -331,6 +331,7 @@ export function updateEffects(
   dt: number,
   width: number,
   height: number,
+  scrollSpeedPx: number,
   birdX: number,
   birdY: number,
   birdRot: number,
@@ -400,7 +401,7 @@ export function updateEffects(
   for (let i = fx.trail.length - 1; i >= 0; i--) {
     const tp = fx.trail[i];
     tp.life -= dt;
-    tp.x -= width * 0.62 * dt;
+    tp.x -= scrollSpeedPx * dt;
     if (tp.life <= 0) fx.trail.splice(i, 1);
   }
 

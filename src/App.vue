@@ -4,12 +4,14 @@ import BloomEffect from './components/BloomEffect.vue';
 import CountdownOverlay from './components/CountdownOverlay.vue';
 import GameHud from './components/GameHud.vue';
 import GameOverlay from './components/GameOverlay.vue';
+import SettingsModal from './components/SettingsModal.vue';
 import ToastBanner from './components/ToastBanner.vue';
 import TopControls from './components/TopControls.vue';
 import { useFlyingBirds } from './composables/useFlyingBirds';
 
 const stageRef = ref<HTMLElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
+const settingsRef = ref<InstanceType<typeof SettingsModal> | null>(null);
 
 const {
   score,
@@ -21,7 +23,6 @@ const {
   inputLagMs,
   audioLagMs,
   hudVisible,
-  offsetsVisible,
   countdownNum,
   countdownVisible,
   toastText,
@@ -29,12 +30,33 @@ const {
   bloomActive,
   bloomKey,
   overlay,
+  settingsOpen,
+  activePresetId,
+  customBeatmap,
+  customAudioName,
+  activeTrackInfo,
   handleStagePointerDown,
   handleStartButtonClick,
   toggleTas,
   toggleSound,
   adjustLag,
+  resetLags,
+  openSettings,
+  closeSettings,
+  selectPreset,
+  importBeatmapText,
+  importAudioFile,
+  clearCustomAudio,
 } = useFlyingBirds(stageRef, canvasRef);
+
+function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
+  const res = importBeatmapText(rawText, fallbackTitle);
+  if (!res.ok && res.error) {
+    settingsRef.value?.setError(res.error);
+  } else {
+    settingsRef.value?.clearError();
+  }
+}
 </script>
 
 <template>
@@ -48,21 +70,42 @@ const {
       :assist="assist"
       @toggle-sound="toggleSound"
       @toggle-tas="toggleTas"
+      @open-settings="openSettings"
     />
 
     <GameOverlay
       :overlay="overlay"
       :best="best"
-      :offsets-visible="offsetsVisible"
-      :input-lag-ms="inputLagMs"
-      :audio-lag-ms="audioLagMs"
+      :track-label="`${activeTrackInfo.title} · ${activeTrackInfo.beatCount} 拍`"
       @start="handleStartButtonClick"
-      @adjust-lag="adjustLag"
+      @open-settings="openSettings"
     />
 
     <CountdownOverlay :visible="countdownVisible" :count="countdownNum" />
 
     <ToastBanner :visible="toastVisible" :text="toastText" />
+
+    <SettingsModal
+      ref="settingsRef"
+      :open="settingsOpen"
+      :muted="muted"
+      :assist="assist"
+      :input-lag-ms="inputLagMs"
+      :audio-lag-ms="audioLagMs"
+      :active-preset-id="activePresetId"
+      :custom-beatmap="customBeatmap"
+      :custom-audio-name="customAudioName"
+      :track-info="activeTrackInfo"
+      @close="closeSettings"
+      @toggle-sound="toggleSound"
+      @toggle-tas="toggleTas"
+      @adjust-lag="adjustLag"
+      @reset-lags="resetLags"
+      @select-preset="selectPreset"
+      @import-beatmap="handleImportBeatmap"
+      @import-audio="importAudioFile"
+      @clear-audio="clearCustomAudio"
+    />
   </div>
 
   <BloomEffect :active="bloomActive" :pulse-key="bloomKey" />
@@ -72,11 +115,9 @@ const {
 .stage {
   position: relative;
   width: 100%;
-  max-width: 520px;
-  margin: 0 auto;
-  aspect-ratio: 3 / 4;
+  height: 100vh;
+  height: 100dvh;
   background: var(--dsh-surface, #fff);
-  border-radius: var(--dsh-radius, 12px);
   overflow: hidden;
   touch-action: none;
   user-select: none;

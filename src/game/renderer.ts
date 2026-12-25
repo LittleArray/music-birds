@@ -2,10 +2,11 @@ import { getCameraTransform } from './camera';
 import {
   BIRD_X_W,
   GROUND_H,
+  GROUND_TILE_H,
   HIT_WINDOW,
-  PIPE_W_W,
+  PIPE_W_H,
   R_H,
-  SPEED_W,
+  SPEED_H,
 } from './constants';
 import { pathYAt } from './level';
 import type { SimulationState, ThemeColors } from './types';
@@ -128,14 +129,15 @@ function drawHills(
   for (let layer = 0; layer < 2; layer++) {
     const base = H - gh - (layer === 0 ? H * 0.075 : H * 0.02) - beatLift * (layer + 1) * 0.5;
     const amp = H * (layer === 0 ? 0.04 : 0.028);
-    const off = S.time * W * (layer === 0 ? 0.025 : 0.055) + layer * 130;
+    const off = S.time * H * (layer === 0 ? 0.02 : 0.045) + layer * 130;
+    const waveLen = H * 0.2;
     g.save();
     g.globalAlpha = layer === 0 ? 0.1 : 0.16;
     g.fillStyle = C.success;
     g.beginPath();
     g.moveTo(-pad, H + pad);
     for (let x = -pad; x <= W + pad; x += 8) {
-      g.lineTo(x, base + Math.sin((x + off) / (W * 0.26) + layer * 1.9) * amp);
+      g.lineTo(x, base + Math.sin((x + off) / waveLen + layer * 1.9) * amp);
     }
     g.lineTo(W + pad, H + pad);
     g.closePath();
@@ -153,14 +155,15 @@ function drawPipes(
 ): void {
   const lv = S.level;
   if (!lv) return;
-  const pw = W * PIPE_W_W;
+  const pw = H * PIPE_W_H;
   const capH = Math.max(6, H * 0.032);
   const over = pw * 0.08;
   const gh = H * GROUND_H;
   const topBleed = H * 0.14;
+  const birdXPx = W * BIRD_X_W;
 
   for (const pipe of lv.pipes) {
-    const cx = (BIRD_X_W + SPEED_W * (pipe.t - S.song)) * W;
+    const cx = birdXPx + SPEED_H * (pipe.t - S.song) * H;
     const x = cx - pw / 2;
     if (x > W + over + 40 || x + pw + over < -over - 40) continue;
     const top = pipe.gapTop * H;
@@ -224,7 +227,7 @@ function drawGround(
   g.globalAlpha = 0.12;
   g.strokeStyle = C.text;
   g.lineWidth = Math.max(1, H * 0.0035);
-  const step = W * 0.14;
+  const step = H * GROUND_TILE_H;
   const off = S.ground % step;
   for (let x = -pad - gh - step; x < W + pad + gh; x += step) {
     g.beginPath();
@@ -505,6 +508,8 @@ function drawPathGuide(
   const song = S.song;
   const baseR = H * R_H;
   const lastT = lv.beats[lv.N - 1].t;
+  const birdXPx = W * BIRD_X_W;
+  const maxVisibleX = W + baseR * 4;
 
   g.save();
   // 整条未来飞行轨迹
@@ -515,9 +520,8 @@ function drawPathGuide(
   g.beginPath();
   let started = false;
   for (let t = Math.max(0, song); t <= lastT + 1e-9; t += 0.02) {
-    const xf = BIRD_X_W + SPEED_W * (t - song);
-    if (xf > 1.12) break;
-    const xx = xf * W;
+    const xx = birdXPx + SPEED_H * (t - song) * H;
+    if (xx > maxVisibleX) break;
     const yy = pathYAt(lv.path, t) * H;
     if (!started) {
       g.moveTo(xx, yy);
@@ -532,9 +536,8 @@ function drawPathGuide(
   // 所有未来拍点的圈（不是只算下一拍）
   for (let i = S.nextBeat; i < lv.beats.length; i++) {
     const beat = lv.beats[i];
-    const xf = BIRD_X_W + SPEED_W * (beat.t - song);
-    if (xf < -0.08 || xf > 1.08) continue;
-    const xx = xf * W;
+    const xx = birdXPx + SPEED_H * (beat.t - song) * H;
+    if (xx < -baseR * 3 || xx > maxVisibleX) continue;
     const yy = beat.y * H;
     const isNext = i === S.nextBeat;
     const active = isNext && Math.abs(song - beat.t) <= HIT_WINDOW;

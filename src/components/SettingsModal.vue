@@ -1,0 +1,585 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import {
+  createSampleBeatmapJson,
+  PRESET_BEATMAPS,
+} from '../game/beatmapLoader';
+import type { Beatmap } from '../game/types';
+import OffsetControls from './OffsetControls.vue';
+
+defineProps<{
+  open: boolean;
+  muted: boolean;
+  assist: boolean;
+  inputLagMs: number;
+  audioLagMs: number;
+  activePresetId: string;
+  customBeatmap: Beatmap | null;
+  customAudioName: string;
+  trackInfo: {
+    title: string;
+    bpm?: number;
+    beatCount: number;
+    hasAudio: boolean;
+    audioLabel: string;
+  };
+}>();
+
+const emit = defineEmits<{
+  close: [];
+  toggleSound: [];
+  toggleTas: [];
+  adjustLag: [kind: 'input' | 'audio', delta: number];
+  resetLags: [];
+  selectPreset: [presetId: string];
+  importBeatmap: [rawText: string, fallbackTitle?: string];
+  importAudio: [file: File];
+  clearAudio: [];
+}>();
+
+const beatmapFileInput = ref<HTMLInputElement | null>(null);
+const audioFileInput = ref<HTMLInputElement | null>(null);
+const jsonText = ref('');
+const showPasteBox = ref(false);
+const errorMsg = ref('');
+
+function triggerBeatmapUpload(): void {
+  errorMsg.value = '';
+  beatmapFileInput.value?.click();
+}
+
+function triggerAudioUpload(): void {
+  errorMsg.value = '';
+  audioFileInput.value?.click();
+}
+
+async function onBeatmapFileChange(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const baseName = file.name.replace(/\.json$/i, '');
+    emit('importBeatmap', text, baseName);
+    errorMsg.value = '';
+  } catch {
+    errorMsg.value = '读取乐谱文件失败，请重试';
+  }
+}
+
+function onAudioFileChange(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  emit('importAudio', file);
+}
+
+function submitPastedJson(): void {
+  if (!jsonText.value.trim()) {
+    errorMsg.value = '请先粘贴乐谱 JSON 内容';
+    return;
+  }
+  emit('importBeatmap', jsonText.value, '自定义乐谱');
+}
+
+function downloadTemplate(): void {
+  const blob = new Blob([createSampleBeatmapJson()], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'beatmap-template.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+defineExpose({
+  setError(msg: string) {
+    errorMsg.value = msg;
+  },
+  clearError() {
+    errorMsg.value = '';
+  },
+});
+</script>
+
+<template>
+  <div
+    v-if="open"
+    class="settings-backdrop"
+    data-settings-panel
+    role="dialog"
+    aria-modal="true"
+    aria-label="游戏设置与乐谱管理"
+    @click.self="emit('close')"
+  >
+    <div class="settings-sheet">
+      <header class="settings-header">
+        <div>
+          <h2>设置与乐谱</h2>
+          <p class="subtitle">导入自定义 JSON 乐谱与对应音频，微调延迟</p>
+        </div>
+        <button class="close-btn" type="button" aria-label="关闭设置" @click="emit('close')">
+          ✕
+        </button>
+      </header>
+
+      <div class="settings-body">
+        <!-- 当前曲目状态 -->
+        <section class="card">
+          <div class="section-title">当前曲目</div>
+          <div class="track-summary">
+            <div class="track-name">{{ trackInfo.title }}</div>
+            <div class="track-meta">
+              <span>{{ trackInfo.beatCount }} 拍</span>
+              <span v-if="trackInfo.bpm">· {{ trackInfo.bpm }} BPM</span>
+              <span>· {{ trackInfo.audioLabel }}</span>
+            </div>
+          </div>
+
+          <div class="preset-list">
+            <button
+              v-for="preset in PRESET_BEATMAPS"
+              :key="preset.id"
+              type="button"
+              class="preset-btn"
+              :class="{ active: activePresetId === preset.id }"
+              @click="emit('selectPreset', preset.id)"
+            >
+              {{ preset.label }}
+            </button>
+            <button
+              v-if="customBeatmap"
+              type="button"
+              class="preset-btn"
+              :class="{ active: activePresetId === 'custom' }"
+              @click="emit('selectPreset', 'custom')"
+            >
+              自定义：{{ customBeatmap.title || '自定义乐谱' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 乐谱与音频导入 -->
+        <section class="card">
+          <div class="section-head">
+            <span class="section-title">导入乐谱与音频</span>
+            <button class="link-btn" type="button" @click="downloadTemplate">下载 JSON 模板</button>
+          </div>
+
+          <div class="import-actions">
+            <button class="action-btn primary" type="button" @click="triggerBeatmapUpload">
+              导入乐谱 (.json)
+            </button>
+            <button class="action-btn" type="button" @click="triggerAudioUpload">
+              导入音频 (.mp3 / .wav)
+            </button>
+          </div>
+
+          <input
+            ref="beatmapFileInput"
+            type="file"
+            accept=".json,application/json"
+            class="sr-only"
+            @change="onBeatmapFileChange"
+          />
+          <input
+            ref="audioFileInput"
+            type="file"
+            accept="audio/*"
+            class="sr-only"
+            @change="onAudioFileChange"
+          />
+
+          <div v-if="customAudioName" class="audio-pill">
+            <span class="audio-pill-name">已加载音频：{{ customAudioName }}</span>
+            <button class="link-btn danger" type="button" @click="emit('clearAudio')">清除</button>
+          </div>
+
+          <div class="paste-toggle">
+            <button class="link-btn" type="button" @click="showPasteBox = !showPasteBox">
+              {{ showPasteBox ? '收起 JSON 粘贴框' : '或直接粘贴乐谱 JSON' }}
+            </button>
+          </div>
+
+          <div v-if="showPasteBox" class="paste-box">
+            <textarea
+              v-model="jsonText"
+              rows="5"
+              placeholder='{"title":"我的谱子","bpm":128,"offset":0,"taps":[0.5,1.0,1.5]}'
+            />
+            <button class="action-btn primary full" type="button" @click="submitPastedJson">
+              解析并加载乐谱
+            </button>
+          </div>
+
+          <p v-if="errorMsg" class="error-msg" role="alert">{{ errorMsg }}</p>
+
+          <p class="format-hint">
+            支持 <code>taps</code>（精确拍点秒数数组，推荐用于 Demucs 制谱）或
+            <code>sections</code>（<code>[{ bpm, beats }]</code> 分段拍谱），完整规范见
+            <code>docs/beatmap-format.md</code>。
+          </p>
+        </section>
+
+        <!-- 玩法与音效开关 -->
+        <section class="card">
+          <div class="section-title">玩法与音频</div>
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">音效与 BGM</div>
+              <div class="switch-desc">关闭后静音所有音效与背景音乐</div>
+            </div>
+            <button
+              type="button"
+              class="pill-toggle"
+              :class="{ on: !muted }"
+              :aria-pressed="!muted"
+              @click="emit('toggleSound')"
+            >
+              {{ muted ? '关' : '开' }}
+            </button>
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">TAS 纠错模式</div>
+              <div class="switch-desc">自动补漏拍，适合预览整曲轨迹与练习</div>
+            </div>
+            <button
+              type="button"
+              class="pill-toggle"
+              :class="{ on: assist }"
+              :aria-pressed="assist"
+              @click="emit('toggleTas')"
+            >
+              {{ assist ? '开' : '关' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 延迟校准 -->
+        <section class="card">
+          <div class="section-head">
+            <span class="section-title">延迟校准</span>
+            <button class="link-btn" type="button" @click="emit('resetLags')">归零</button>
+          </div>
+          <OffsetControls
+            :input-lag-ms="inputLagMs"
+            :audio-lag-ms="audioLagMs"
+            @adjust="(kind, delta) => emit('adjustLag', kind, delta)"
+          />
+        </section>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--dsh-text, #111) 36%, transparent);
+  backdrop-filter: blur(6px);
+  cursor: default;
+}
+
+.settings-sheet {
+  width: min(100%, 480px);
+  max-height: min(88dvh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--dsh-surface, #fff);
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: calc(var(--dsh-radius, 12px) + 4px);
+  box-shadow: 0 22px 54px color-mix(in srgb, var(--dsh-text, #111) 24%, transparent);
+  overflow: hidden;
+  animation: sheet-in 0.22s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--dsh-border, #e5e5e5);
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--dsh-text, #111);
+}
+
+.subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--dsh-text-3, #888);
+}
+
+.close-btn {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsh-text-2, #555);
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.close-btn:hover {
+  background: var(--dsh-bg, #f5f6f8);
+}
+
+.settings-body {
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.card {
+  padding: 12px 14px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: var(--dsh-radius, 12px);
+  background: color-mix(in srgb, var(--dsh-bg, #f5f6f8) 45%, var(--dsh-surface, #fff));
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dsh-text, #111);
+  margin-bottom: 8px;
+}
+
+.section-head .section-title {
+  margin-bottom: 0;
+}
+
+.track-summary {
+  margin-bottom: 10px;
+}
+
+.track-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--dsh-text, #111);
+}
+
+.track-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--dsh-text-2, #555);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-btn {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-text, #111);
+  font: 600 13px var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.preset-btn.active {
+  border-color: var(--dsh-accent, #2f6fed);
+  background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 10%, var(--dsh-surface, #fff));
+  color: var(--dsh-accent, #2f6fed);
+}
+
+.import-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.action-btn {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-text, #111);
+  font: 600 13px var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.action-btn.primary {
+  background: var(--dsh-accent, #2f6fed);
+  border-color: transparent;
+  color: var(--dsh-on-accent, #fff);
+}
+
+.action-btn.full {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.audio-pill {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsh-success, #2f9e5f) 12%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dsh-text, #111);
+}
+
+.audio-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paste-toggle {
+  margin-top: 8px;
+}
+
+.paste-box {
+  margin-top: 8px;
+}
+
+.paste-box textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 8px;
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-text, #111);
+  font: 500 12px / 1.45 var(--dsh-mono, ui-monospace, monospace);
+  resize: vertical;
+}
+
+.link-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--dsh-accent, #2f6fed);
+  font: 600 12px var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.link-btn.danger {
+  color: var(--dsh-danger, #d64545);
+}
+
+.error-msg {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsh-danger, #d64545) 12%, transparent);
+  color: var(--dsh-danger, #d64545);
+  font-size: 12px;
+}
+
+.format-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsh-text-3, #888);
+}
+
+.format-hint code {
+  font-family: var(--dsh-mono, ui-monospace, monospace);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsh-text, #111) 7%, transparent);
+  color: var(--dsh-text-2, #555);
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.switch-row + .switch-row {
+  border-top: 1px solid var(--dsh-border, #e5e5e5);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+
+.switch-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsh-text, #111);
+}
+
+.switch-desc {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--dsh-text-3, #888);
+}
+
+.pill-toggle {
+  min-width: 56px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 999px;
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-text-2, #555);
+  font: 600 12px var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.pill-toggle.on {
+  background: var(--dsh-accent, #2f6fed);
+  border-color: transparent;
+  color: var(--dsh-on-accent, #fff);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+@keyframes sheet-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+</style>

@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import type { OverlayState } from '../game/types';
-import OffsetControls from './OffsetControls.vue';
 
 defineProps<{
   overlay: OverlayState;
   best: number;
-  offsetsVisible: boolean;
-  inputLagMs: number;
-  audioLagMs: number;
+  trackLabel: string;
 }>();
 
 const emit = defineEmits<{
   start: [];
-  adjustLag: [kind: 'input' | 'audio', delta: number];
+  openSettings: [];
 }>();
 </script>
 
@@ -20,6 +17,7 @@ const emit = defineEmits<{
   <div class="overlay" :class="{ show: overlay.visible }">
     <div class="panel">
       <h1>{{ overlay.title }}</h1>
+      <div class="track-badge">{{ trackLabel }}</div>
       <p>{{ overlay.tip }}</p>
       <div class="best">
         最高分<b>{{ best }}</b>
@@ -27,12 +25,9 @@ const emit = defineEmits<{
       <button class="start" type="button" @click.stop="emit('start')">
         {{ overlay.buttonText }}
       </button>
-      <OffsetControls
-        v-show="offsetsVisible"
-        :input-lag-ms="inputLagMs"
-        :audio-lag-ms="audioLagMs"
-        @adjust="(kind, delta) => emit('adjustLag', kind, delta)"
-      />
+      <button class="secondary" type="button" @click.stop="emit('openSettings')">
+        设置 · 导入乐谱 / 音频
+      </button>
     </div>
   </div>
 </template>
@@ -59,8 +54,8 @@ const emit = defineEmits<{
 }
 
 .panel {
-  width: min(84%, 264px);
-  padding: 18px 18px 16px;
+  width: min(86%, 296px);
+  padding: 20px 18px 16px;
   text-align: center;
   background: var(--dsh-surface, #fff);
   border: 1px solid var(--dsh-border, #e5e5e5);
@@ -80,6 +75,17 @@ const emit = defineEmits<{
   line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--dsh-text, #111);
+}
+
+.track-badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 10%, transparent);
+  color: var(--dsh-accent, #2f6fed);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .panel p {
@@ -115,5 +121,21 @@ const emit = defineEmits<{
 
 .start:active {
   transform: scale(0.98);
+}
+
+.secondary {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 999px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--dsh-text-2, #555);
+  font: 600 13px var(--dsh-font, system-ui, sans-serif);
+}
+
+.secondary:hover {
+  background: var(--dsh-bg, #f5f6f8);
 }
 </style>

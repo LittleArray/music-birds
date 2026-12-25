@@ -11,6 +11,11 @@ export const SPEED_W = 0.62;
 export const PIPE_W_W = 0.16;
 export const PIPE_MIN_SPACING_W = 0.8;
 export const PIPE_MAX_SPACING_W = 1.05;
+// Height-normalized horizontal metrics so gameplay, pipe proportions, and collisions
+// remain identical at any viewport aspect ratio (portrait, square, or ultrawide).
+export const SPEED_H = SPEED_W * WORLD_W;
+export const PIPE_W_H = PIPE_W_W * WORLD_W;
+export const GROUND_TILE_H = 0.105;
 export const PIPE_EXTRA_GAP = 0.08;
 export const FIT = 0.82;
 export const PIPE_MARGIN = 0.08;

@@ -7,20 +7,11 @@ defineProps<{
 const emit = defineEmits<{
   toggleSound: [];
   toggleTas: [];
+  openSettings: [];
 }>();
 </script>
 
 <template>
-  <button
-    class="sound"
-    type="button"
-    aria-label="音效开关"
-    :aria-pressed="!muted"
-    @click.stop="emit('toggleSound')"
-  >
-    {{ muted ? '音效 关' : '音效 开' }}
-  </button>
-
   <button
     class="tas"
     :class="{ on: assist }"
@@ -31,14 +22,41 @@ const emit = defineEmits<{
   >
     {{ assist ? 'TAS 纠错 开' : 'TAS 纠错 关' }}
   </button>
+
+  <div class="right-controls">
+    <button
+      class="ctrl-btn"
+      type="button"
+      aria-label="音效开关"
+      :aria-pressed="!muted"
+      @click.stop="emit('toggleSound')"
+    >
+      {{ muted ? '音效 关' : '音效 开' }}
+    </button>
+
+    <button
+      class="ctrl-btn"
+      type="button"
+      aria-label="打开设置与乐谱导入"
+      @click.stop="emit('openSettings')"
+    >
+      设置
+    </button>
+  </div>
 </template>
 
 <style scoped>
-.sound {
+.right-controls {
   position: absolute;
   top: 10px;
   right: 10px;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ctrl-btn {
   min-height: 44px;
   padding: 0 12px;
   cursor: pointer;
