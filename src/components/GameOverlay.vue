@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { OverlayState } from '../game/types';
+import type { GameMode, OverlayState } from '../game/types';
 
 defineProps<{
+  mode: GameMode;
   overlay: OverlayState;
   best: number;
   trackLabel: string;
@@ -9,6 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{
   start: [];
+  restart: [];
   openSettings: [];
 }>();
 </script>
@@ -24,6 +26,14 @@ const emit = defineEmits<{
       </div>
       <button class="start" type="button" @click.stop="emit('start')">
         {{ overlay.buttonText }}
+      </button>
+      <button
+        v-if="mode === 'paused'"
+        class="secondary"
+        type="button"
+        @click.stop="emit('restart')"
+      >
+        重新开始
       </button>
       <button class="secondary" type="button" @click.stop="emit('openSettings')">
         设置 · 导入乐谱 / 音频

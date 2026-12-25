@@ -4,7 +4,8 @@ import {
   createSampleBeatmapJson,
   PRESET_BEATMAPS,
 } from '../game/beatmapLoader';
-import type { Beatmap } from '../game/types';
+import { THEME_PRESETS } from '../game/themes';
+import type { Beatmap, ThemeId } from '../game/types';
 import OffsetControls from './OffsetControls.vue';
 
 defineProps<{
@@ -13,6 +14,7 @@ defineProps<{
   assist: boolean;
   inputLagMs: number;
   audioLagMs: number;
+  selectedTheme: 'auto' | ThemeId;
   activePresetId: string;
   customBeatmap: Beatmap | null;
   customAudioName: string;
@@ -31,6 +33,7 @@ const emit = defineEmits<{
   toggleTas: [];
   adjustLag: [kind: 'input' | 'audio', delta: number];
   resetLags: [];
+  selectTheme: [themeId: 'auto' | ThemeId];
   selectPreset: [presetId: string];
   importBeatmap: [rawText: string, fallbackTitle?: string];
   importAudio: [file: File];
@@ -221,6 +224,39 @@ defineExpose({
             <code>sections</code>（<code>[{ bpm, beats }]</code> 分段拍谱），完整规范见
             <code>docs/beatmap-format.md</code>。
           </p>
+        </section>
+
+        <!-- 主题色选择 -->
+        <section class="card">
+          <div class="section-title">默认主题色（乐谱可中途渐变 / 硬切）</div>
+          <div class="theme-grid">
+            <button
+              type="button"
+              class="theme-chip"
+              :class="{ active: selectedTheme === 'auto' }"
+              @click="emit('selectTheme', 'auto')"
+            >
+              <span class="swatch-pair">
+                <i style="background: #2f6fed" />
+                <i style="background: #2f9e5f" />
+              </span>
+              <span>跟随乐谱</span>
+            </button>
+            <button
+              v-for="tp in THEME_PRESETS"
+              :key="tp.id"
+              type="button"
+              class="theme-chip"
+              :class="{ active: selectedTheme === tp.id }"
+              @click="emit('selectTheme', tp.id)"
+            >
+              <span class="swatch-pair" :style="{ background: tp.colors.sky, borderColor: tp.colors.border }">
+                <i :style="{ background: tp.colors.accent }" />
+                <i :style="{ background: tp.colors.success }" />
+              </span>
+              <span>{{ tp.name }}</span>
+            </button>
+          </div>
         </section>
 
         <!-- 玩法与音效开关 -->
@@ -562,6 +598,48 @@ defineExpose({
   background: var(--dsh-accent, #2f6fed);
   border-color: transparent;
   color: var(--dsh-on-accent, #fff);
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.theme-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-text, #111);
+  font: 600 12px var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.theme-chip.active {
+  border-color: var(--dsh-accent, #2f6fed);
+  background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 12%, var(--dsh-surface, #fff));
+  color: var(--dsh-accent, #2f6fed);
+}
+
+.swatch-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  background: var(--dsh-bg, #f5f6f8);
+}
+
+.swatch-pair i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
 }
 
 .sr-only {

@@ -3,6 +3,7 @@ import { createSoundEngine } from '../game/audio';
 import {
   addTrauma,
   createCameraState,
+  evaluateScriptedCamera,
   punchKick,
   punchTilt,
   punchZoom,
@@ -16,6 +17,7 @@ import {
   AUDIO_LAG_MIN,
   BIRD_X_W,
   GOLDEN_SCORE_THRESHOLD,
+  GREAT_WINDOW,
   GROUND_TILE_H,
   GROUND_TOP,
   HIT_WINDOW,
@@ -23,6 +25,7 @@ import {
   INPUT_LAG_MAX,
   INPUT_LAG_MIN,
   MAXFALL,
+  PERFECT_WINDOW,
   PIPE_W_H,
   PREP_SECONDS,
   R_H,
@@ -50,10 +53,17 @@ import {
 import {
   buildLevel,
   getActiveBeatmap,
+  pathYAt,
 } from '../game/level';
 import { drawGameFrame } from '../game/renderer';
 import { clamp, storage } from '../game/storage';
 import { observeHostTheme, readThemeColors } from '../game/theme';
+import {
+  applyThemeCssVars,
+  evaluateScriptedTheme,
+  getThemeColorsById,
+  VALID_THEME_IDS,
+} from '../game/themes';
 import type {
   Beatmap,
   DeathReason,
@@ -62,6 +72,7 @@ import type {
   Pipe,
   SimulationState,
   ThemeColors,
+  ThemeId,
 } from '../game/types';
 
 export function useFlyingBirds(
@@ -92,6 +103,12 @@ export function useFlyingBirds(
   const bloomKey = ref(0);
 
   const settingsOpen = ref(false);
+  const savedTheme = storage.get('theme', 'auto');
+  const selectedTheme = ref<'auto' | ThemeId>(
+    savedTheme === 'auto' || VALID_THEME_IDS.has(savedTheme)
+      ? (savedTheme as 'auto' | ThemeId)
+      : 'auto',
+  );
   const activePresetId = ref<string>('nanatsukaze');
   const customBeatmap = ref<Beatmap | null>(null);
   const customAudioName = ref<string>('');
@@ -134,13 +151,17 @@ export function useFlyingBirds(
   });
 
   const bestHud = computed(() => Math.max(best.value, score.value));
-  const hudVisible = computed(() => mode.value === 'play' || mode.value === 'paused');
+  const hudVisible = computed(
+    () => mode.value === 'play' || mode.value === 'paused' || mode.value === 'resume',
+  );
   const offsetsVisible = computed(() => mode.value !== 'paused');
 
   // ---------- non-reactive simulation state ----------
   const sound = createSoundEngine(muted.value);
   let ctx: CanvasRenderingContext2D | null = null;
-  let colors: ThemeColors = readThemeColors();
+  let hostColors: ThemeColors = readThemeColors();
+  let colors: ThemeColors = hostColors;
+  let lastAppliedCssKey = '';
   let width = 0;
   let height = 0;
   let rafId = 0;
@@ -148,6 +169,7 @@ export function useFlyingBirds(
   let toastTimer = 0;
   let bloomTimer = 0;
   let reducedMotion = false;
+  let resumeBgmStarted = false;
 
   const sim: SimulationState = {
     mode: 'ready',
@@ -165,10 +187,12 @@ export function useFlyingBirds(
     shake: 0,
     eggSpawn: 0,
     nextBeat: 0,
+    nextEvent: 0,
     clicks: [],
     parts: [],
     clouds: [],
     bird: { x: 0, y: 0.45, vy: 0, rot: 0, wing: 0 },
+    camY: 0,
     level: null,
     camera: createCameraState(),
     fx: createEffectsState(),
@@ -215,12 +239,47 @@ export function useFlyingBirds(
     return `${songPrefix}点按即刻扇翅；每拍必须点一次。辅助圈是整曲 ${n} 拍的路径；TAS 开启时自动补漏拍；通过 10 管有彩蛋。`;
   }
 
+  function getBaseThemeColors(): ThemeColors {
+    if (selectedTheme.value !== 'auto') {
+      return getThemeColorsById(selectedTheme.value, hostColors);
+    }
+    return getThemeColorsById(sim.level?.theme, hostColors);
+  }
+
+  function syncThemeColors(songTime: number, applyScripted: boolean): void {
+    const base = getBaseThemeColors();
+    const next =
+      applyScripted && sim.level && sim.level.events.length
+        ? evaluateScriptedTheme(base, sim.level.events, songTime, reducedMotion)
+        : base;
+    colors = next;
+
+    const cssKey = `${next.sky}|${next.accent}|${next.text}|${next.success}`;
+    if (cssKey !== lastAppliedCssKey) {
+      lastAppliedCssKey = cssKey;
+      applyThemeCssVars(stageRef.value, next);
+      document.documentElement.style.setProperty('--dsh-accent', next.accent);
+    }
+  }
+
+  function selectTheme(id: 'auto' | ThemeId): void {
+    selectedTheme.value = id;
+    storage.set('theme', id);
+    syncThemeColors(
+      sim.song,
+      sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume' || sim.mode === 'over',
+    );
+    draw();
+  }
+
   function buildAndUseLevel(): void {
     sim.level = buildLevel(sim.inputLagMs, sim.audioLagMs, activeBeatmap.value);
     sim.nextBeat = 0;
+    sim.nextEvent = 0;
     sim.score = 0;
     score.value = 0;
     combo.value = 0;
+    syncThemeColors(0, false);
   }
 
   function refreshReadyState(): void {
@@ -239,12 +298,13 @@ export function useFlyingBirds(
     sim.bird.y = 0.45;
     sim.bird.vy = 0;
     sim.bird.rot = 0;
+    sim.camY = 0;
     showOverlay('Flying Birds', readyTip(), '开始游戏');
     draw();
   }
 
   function openSettings(): void {
-    if (sim.mode === 'play') {
+    if (sim.mode === 'play' || sim.mode === 'resume') {
       pauseGame();
     }
     settingsOpen.value = true;
@@ -410,7 +470,7 @@ export function useFlyingBirds(
   function addClick(origin: { x: number; y: number } | null): void {
     const b = sim.bird;
     const x = origin && Number.isFinite(origin.x) ? origin.x : b.x;
-    const y = origin && Number.isFinite(origin.y) ? origin.y : b.y * height;
+    const y = origin && Number.isFinite(origin.y) ? origin.y : (b.y - sim.camY) * height;
     sim.clicks.push({
       x: clamp(x, 0, width),
       y: clamp(y, 0, height),
@@ -431,11 +491,10 @@ export function useFlyingBirds(
   }
 
   // ---------- gameplay state transitions ----------
-  function beginFlap(beatIndex?: number): void {
+  function beginFlap(): void {
     if (!sim.level) return;
     const b = sim.bird;
-    const idx = typeof beatIndex === 'number' ? beatIndex : sim.nextBeat;
-    b.vy = sim.level.beats[idx]?.flap ?? sim.level.flap;
+    b.vy = sim.level.flap;
     b.wing = 0;
     b.rot = Math.min(b.rot, -0.25);
     // Crisp squash & stretch on every flap
@@ -444,7 +503,7 @@ export function useFlyingBirds(
 
   function triggerBeatJuice(judgment: JudgmentKind): void {
     const bx = width * BIRD_X_W;
-    const by = sim.bird.y * height;
+    const by = (sim.bird.y - sim.camY) * height;
     const birdR = height * R_H;
 
     sim.fx.beatPulse = 1;
@@ -495,7 +554,7 @@ export function useFlyingBirds(
     sound.play('egg');
 
     const bx = width * BIRD_X_W;
-    const by = sim.bird.y * height;
+    const by = (sim.bird.y - sim.camY) * height;
     spawnCelebrationBurst(sim.fx, bx, by, height * R_H);
     punchZoom(sim.camera, 0.6);
     triggerFlash(sim.camera, 0.5, 'warning');
@@ -520,7 +579,7 @@ export function useFlyingBirds(
 
     // Dramatic crash hitstop (freeze-frame ~85ms) + RGB chroma split + trauma shake + feather burst
     const bx = width * BIRD_X_W;
-    const by = sim.bird.y * height;
+    const by = (sim.bird.y - sim.camY) * height;
     sim.fx.hitstopTimer = reducedMotion ? 0 : 0.085;
     sim.fx.impactFlashTimer = 0.12;
     triggerBirdSquash(sim.fx, 1.38, 0.68);
@@ -549,7 +608,11 @@ export function useFlyingBirds(
     if (sim.mode !== 'play' || !sim.level) return;
     if (i !== sim.nextBeat || i >= sim.level.beats.length) return;
     const judgment: JudgmentKind =
-      absDeltaSec <= 0.016 ? 'PERFECT' : absDeltaSec <= 0.03 ? 'GREAT' : 'GOOD';
+      absDeltaSec <= PERFECT_WINDOW
+        ? 'PERFECT'
+        : absDeltaSec <= GREAT_WINDOW
+          ? 'GREAT'
+          : 'GOOD';
     triggerBeatJuice(judgment);
     sim.nextBeat = i + 1;
     if (sim.nextBeat >= sim.level.beats.length) win();
@@ -581,11 +644,13 @@ export function useFlyingBirds(
     sim.song = 0;
     sim.acc = 0;
     sim.nextBeat = 0;
+    sim.nextEvent = 0;
     sim.bird.x = width * BIRD_X_W;
     sim.bird.y = sim.level.yStart;
     sim.bird.vy = sim.level.vyStart;
     sim.bird.rot = 0;
     sim.bird.wing = 0;
+    sim.camY = sim.level.yStart - 0.44;
     punchZoom(sim.camera, 0.28);
     triggerFlash(sim.camera, 0.22, 'white');
     sound.startBgm(0);
@@ -605,11 +670,13 @@ export function useFlyingBirds(
     sim.song = 0;
     sim.acc = 0;
     sim.nextBeat = 0;
+    sim.nextEvent = 0;
     sim.bird.x = width * BIRD_X_W;
     sim.bird.y = sim.level.yStart;
     sim.bird.vy = sim.level.vyStart;
     sim.bird.rot = 0;
     sim.bird.wing = 0;
+    sim.camY = sim.level.yStart - 0.44;
     sim.parts = [];
     sim.clicks = [];
     resetEffects(sim.fx);
@@ -624,19 +691,58 @@ export function useFlyingBirds(
   }
 
   function pauseGame(): void {
-    if (sim.mode !== 'play') return;
+    if (sim.mode !== 'play' && sim.mode !== 'resume') return;
     setMode('paused');
+    sim.prepLeft = 0;
+    resumeBgmStarted = false;
+    countdownVisible.value = false;
     sound.pauseBgm();
     showOverlay('已暂停', '点按画面或按钮，继续飞', '继续');
   }
 
   function resumeGame(): void {
     if (sim.mode !== 'paused') return;
-    setMode('play');
+    setMode('resume');
+    sim.prepLeft = PREP_SECONDS;
+    sim.acc = 0;
     hideOverlay();
+    countdownNum.value = PREP_SECONDS;
+    countdownVisible.value = true;
     punchZoom(sim.camera, 0.16);
-    sound.resumeBgm(sim.song);
+
+    // 播放 3 秒前的音乐对拍（若暂停点不足 3 秒，则在倒计时剩余等于 sim.song 时从 0s 切入）
+    const leadTime = sim.song - PREP_SECONDS;
+    if (leadTime >= 0) {
+      sound.resumeBgm(leadTime);
+      resumeBgmStarted = true;
+    } else {
+      sound.pauseBgm();
+      resumeBgmStarted = false;
+    }
     startLoop();
+  }
+
+  function finishResumePhase(): void {
+    if (sim.mode !== 'resume') return;
+    setMode('play');
+    sim.prepLeft = 0;
+    sim.acc = 0;
+    countdownVisible.value = false;
+    if (!resumeBgmStarted) {
+      sound.resumeBgm(sim.song);
+      resumeBgmStarted = true;
+    }
+    punchZoom(sim.camera, 0.24);
+    triggerFlash(sim.camera, 0.18, 'white');
+  }
+
+  function togglePause(): void {
+    if (sim.mode === 'play' || sim.mode === 'resume') pauseGame();
+    else if (sim.mode === 'paused') resumeGame();
+  }
+
+  function restartGame(): void {
+    startGame();
   }
 
   // ---------- fixed-step & ambient updates ----------
@@ -662,6 +768,27 @@ export function useFlyingBirds(
     if (sim.prepLeft <= 0) beginPlayPhase();
   }
 
+  function updateResume(dt: number): void {
+    sim.time += dt;
+    sim.prepLeft -= dt;
+    sim.bird.wing += dt * 9;
+    updateClouds(dt, 0.5);
+
+    // 若暂停点在歌曲前 3 秒内，等到剩余倒计时与当前歌曲进度对齐时再从 0s 切入 BGM
+    if (!resumeBgmStarted && sim.prepLeft <= sim.song) {
+      sound.resumeBgm(Math.max(0, sim.song - sim.prepLeft));
+      resumeBgmStarted = true;
+    }
+
+    const nextNum = Math.max(1, Math.ceil(sim.prepLeft));
+    if (countdownNum.value !== nextNum) {
+      countdownNum.value = nextNum;
+      punchZoom(sim.camera, 0.22);
+      sim.fx.beatPulse = 0.55;
+    }
+    if (sim.prepLeft <= 0) finishResumePhase();
+  }
+
   function updatePlayStep(): void {
     const lv = sim.level;
     if (!lv) return;
@@ -677,7 +804,7 @@ export function useFlyingBirds(
         lv.beats[sim.nextBeat].t <= sim.song + 1e-9 &&
         guard++ < 4
       ) {
-        beginFlap(sim.nextBeat);
+        beginFlap();
         hitBeat(sim.nextBeat, 0);
         if (sim.mode !== 'play') return;
       }
@@ -685,14 +812,32 @@ export function useFlyingBirds(
 
     b.vy = Math.min(b.vy + lv.gravity * dt, MAXFALL);
     b.y += b.vy * dt;
-    if (b.y < R_H) {
-      b.y = R_H;
-      b.vy = Math.max(b.vy, 0);
-    }
     sim.song += dt;
     const song = sim.song;
 
-    if (b.y + R_H >= GROUND_TOP) {
+    // Smooth vertical camera follow in world Y so constant flap & crisp gravity stay centered
+    const targetCamY = pathYAt(lv.path, song) - 0.44;
+    sim.camY += (targetCamY - sim.camY) * (1 - Math.exp(-dt / 0.18));
+
+    if (b.y - sim.camY < R_H) {
+      b.y = sim.camY + R_H;
+      b.vy = Math.max(b.vy, 0);
+    }
+
+    // Trigger one-shot beatmap camera events (shake / chroma / flash)
+    if (!reducedMotion && lv.events.length) {
+      while (sim.nextEvent < lv.events.length && lv.events[sim.nextEvent].t <= song + 1e-9) {
+        const ev = lv.events[sim.nextEvent];
+        if (typeof ev.shake === 'number' && ev.shake > 0) addTrauma(sim.camera, ev.shake);
+        if (typeof ev.chroma === 'number' && ev.chroma > 0) triggerChroma(sim.camera, ev.chroma);
+        if (typeof ev.flash === 'number' && ev.flash > 0) {
+          triggerFlash(sim.camera, ev.flash, ev.flashColor ?? 'white');
+        }
+        sim.nextEvent += 1;
+      }
+    }
+
+    if (b.y + R_H >= sim.camY + GROUND_TOP) {
       die('ground');
       return;
     }
@@ -723,7 +868,7 @@ export function useFlyingBirds(
         sound.play('score');
 
         // Pipe-clear camera & particle feedback
-        const gapMidY = ((pipe.gapTop + pipe.gapBottom) * 0.5) * height;
+        const gapMidY = ((pipe.gapTop + pipe.gapBottom) * 0.5 - sim.camY) * height;
         spawnPipeClearBurst(sim.fx, birdXPx, gapMidY, height * R_H);
         punchZoom(sim.camera, 0.2);
         addTrauma(sim.camera, 0.14);
@@ -735,12 +880,13 @@ export function useFlyingBirds(
           // Golden awakening epic visual beat!
           sim.fx.birdFreezeTimer = 0.055;
           sim.fx.impactFlashTimer = 0.12;
-          spawnCelebrationBurst(sim.fx, birdXPx, b.y * height, height * R_H);
+          const birdScreenY = (b.y - sim.camY) * height;
+          spawnCelebrationBurst(sim.fx, birdXPx, birdScreenY, height * R_H);
           punchZoom(sim.camera, 0.55);
           addTrauma(sim.camera, 0.36);
           triggerChroma(sim.camera, 0.72);
           triggerFlash(sim.camera, 0.5, 'warning');
-          spawnFloatingText(sim.fx, 'GOLDEN!', birdXPx, b.y * height - height * R_H * 2.5, 'warning', 1.3);
+          spawnFloatingText(sim.fx, 'GOLDEN!', birdXPx, birdScreenY - height * R_H * 2.5, 'warning', 1.3);
         }
       }
     }
@@ -769,7 +915,7 @@ export function useFlyingBirds(
         const r = height * R_H;
         sim.parts.push({
           x: b.x - r * 1.1,
-          y: b.y * height + (Math.random() - 0.5) * r * 1.4,
+          y: (b.y - sim.camY) * height + (Math.random() - 0.5) * r * 1.4,
           vx: -SPEED_H * height * 0.25,
           vy: (Math.random() - 0.5) * height * 0.15,
           life: 0.55,
@@ -799,9 +945,10 @@ export function useFlyingBirds(
       updateClouds(dt, 0.3);
       updateParts(dt);
       const b = sim.bird;
-      if (!sim.won && b.y < GROUND_TOP - R_H) {
+      const floorY = sim.camY + GROUND_TOP - R_H;
+      if (!sim.won && b.y < floorY) {
         b.vy = Math.min(b.vy + (sim.level ? sim.level.gravity : 2) * dt, MAXFALL);
-        b.y = Math.min(b.y + b.vy * dt, GROUND_TOP - R_H);
+        b.y = Math.min(b.y + b.vy * dt, floorY);
         b.rot = Math.min(1.4, b.rot + dt * 3);
       } else if (sim.won) {
         b.wing += dt * 4;
@@ -833,18 +980,38 @@ export function useFlyingBirds(
       }
     } else if (sim.mode === 'prep') {
       updatePrep(frameDt);
+    } else if (sim.mode === 'resume') {
+      updateResume(frameDt);
     } else {
       updateAmbient(frameDt);
     }
 
     const bx = width * BIRD_X_W;
-    const by = sim.bird.y * height;
+    const birdScreenYNorm = sim.bird.y - sim.camY;
+    const by = birdScreenYNorm * height;
     const isPlaying = sim.mode === 'play';
+
+    const hasScriptedTimeline =
+      Boolean(sim.level) &&
+      (sim.mode === 'play' ||
+        sim.mode === 'paused' ||
+        sim.mode === 'resume' ||
+        sim.mode === 'over');
+
+    if (hasScriptedTimeline && sim.level) {
+      evaluateScriptedCamera(sim.camera, sim.level.events, sim.song, reducedMotion);
+    } else {
+      sim.camera.scriptZoom = 1;
+      sim.camera.scriptRotateDeg = 0;
+      sim.camera.scriptPanX = 0;
+      sim.camera.scriptPanY = 0;
+    }
+    syncThemeColors(sim.song, hasScriptedTimeline);
 
     updateCamera(
       sim.camera,
       frameDt,
-      sim.bird.y,
+      birdScreenYNorm,
       sim.bird.vy,
       sim.fx.combo,
       isPlaying,
@@ -950,12 +1117,24 @@ export function useFlyingBirds(
   }
 
   function handleKeyDown(e: KeyboardEvent): void {
-    if (e.code === 'Escape' && settingsOpen.value) {
-      e.preventDefault();
-      closeSettings();
-      return;
+    if (e.code === 'Escape') {
+      if (settingsOpen.value) {
+        e.preventDefault();
+        closeSettings();
+        return;
+      }
+      if (sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume') {
+        e.preventDefault();
+        if (!e.repeat) togglePause();
+        return;
+      }
     }
     if (settingsOpen.value) return;
+    if (e.code === 'KeyP' && (sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume')) {
+      e.preventDefault();
+      if (!e.repeat) togglePause();
+      return;
+    }
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (e.repeat) return;
@@ -968,7 +1147,7 @@ export function useFlyingBirds(
 
   function handleVisibilityChange(): void {
     if (document.hidden) {
-      if (sim.mode === 'play') pauseGame();
+      if (sim.mode === 'play' || sim.mode === 'resume') pauseGame();
       stopLoop();
     } else if (sim.mode !== 'paused') {
       startLoop();
@@ -993,10 +1172,17 @@ export function useFlyingBirds(
     motionMedia.addEventListener?.('change', handleMotionChange);
 
     ctx = canvasEl.getContext('2d');
-    colors = readThemeColors();
+    hostColors = readThemeColors();
 
     stopThemeObserver = observeHostTheme(() => {
-      colors = readThemeColors();
+      hostColors = readThemeColors();
+      syncThemeColors(
+        sim.song,
+        sim.mode === 'play' ||
+          sim.mode === 'paused' ||
+          sim.mode === 'resume' ||
+          sim.mode === 'over',
+      );
       draw();
     });
 
@@ -1020,6 +1206,7 @@ export function useFlyingBirds(
     sim.level = buildLevel(sim.inputLagMs, sim.audioLagMs, activeBeatmap.value);
     sim.score = 0;
     score.value = 0;
+    syncThemeColors(0, false);
     showOverlay('Flying Birds', readyTip(), '开始游戏');
 
     fitCanvas();
@@ -1068,6 +1255,7 @@ export function useFlyingBirds(
     bloomKey,
     overlay,
     settingsOpen,
+    selectedTheme,
     activePresetId,
     customBeatmap,
     customAudioName,
@@ -1076,10 +1264,13 @@ export function useFlyingBirds(
     handleStartButtonClick,
     toggleTas,
     toggleSound,
+    togglePause,
+    restartGame,
     adjustLag,
     resetLags,
     openSettings,
     closeSettings,
+    selectTheme,
     selectPreset,
     importBeatmapText,
     importAudioFile,

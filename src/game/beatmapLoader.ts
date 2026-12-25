@@ -1,6 +1,18 @@
 import { NANATSUKAZE_BEATMAP } from './beatmaps/nanatsukaze';
 import { DEFAULT_BEATMAP } from './constants';
-import type { Beatmap, BeatmapSection } from './types';
+import { VALID_THEME_IDS } from './themes';
+import type { Beatmap, BeatmapSection, CameraEasing, CameraEvent, ThemeId } from './types';
+
+const VALID_EASINGS: ReadonlySet<string> = new Set<CameraEasing>([
+  'linear',
+  'easeIn',
+  'easeOut',
+  'easeInOut',
+  'elastic',
+  'backOut',
+]);
+
+const VALID_FLASH_COLORS = new Set(['accent', 'warning', 'danger', 'white']);
 
 export interface ParsedBeatmapResult {
   ok: true;
@@ -74,6 +86,17 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
   const audioUrl =
     typeof obj.audioUrl === 'string' && obj.audioUrl.trim() ? obj.audioUrl.trim() : undefined;
 
+  let theme: ThemeId | undefined;
+  if (obj.theme !== undefined) {
+    if (typeof obj.theme !== 'string' || !VALID_THEME_IDS.has(obj.theme)) {
+      return {
+        ok: false,
+        error: `theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest`,
+      };
+    }
+    theme = obj.theme as ThemeId;
+  }
+
   const hasTaps = Array.isArray(obj.taps) && obj.taps.length > 0;
   const hasSections = Array.isArray(obj.sections) && obj.sections.length > 0;
 
@@ -82,6 +105,113 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       ok: false,
       error: '乐谱必须包含非空的 "taps"（秒数数组）或 "sections"（BPM 分段数组）',
     };
+  }
+
+  let events: CameraEvent[] | undefined;
+  if (obj.events !== undefined) {
+    if (!Array.isArray(obj.events)) {
+      return { ok: false, error: '"events" 必须是镜头事件数组（CameraEvent[]）' };
+    }
+    events = [];
+    for (let i = 0; i < obj.events.length; i++) {
+      const rawEv = obj.events[i];
+      if (!rawEv || typeof rawEv !== 'object' || Array.isArray(rawEv)) {
+        return { ok: false, error: `events[${i}] 必须是 JSON 对象` };
+      }
+      const ev = rawEv as Record<string, unknown>;
+      const t = Number(ev.t);
+      if (!Number.isFinite(t) || t < 0) {
+        return { ok: false, error: `events[${i}].t 必须是非负数字（单位：秒）` };
+      }
+
+      const parsedEv: CameraEvent = { t };
+      if (ev.duration !== undefined) {
+        const dur = Number(ev.duration);
+        if (!Number.isFinite(dur) || dur < 0) {
+          return { ok: false, error: `events[${i}].duration 必须是非负数字` };
+        }
+        parsedEv.duration = dur;
+      }
+      if (ev.easing !== undefined) {
+        if (typeof ev.easing !== 'string' || !VALID_EASINGS.has(ev.easing)) {
+          return {
+            ok: false,
+            error: `events[${i}].easing 无效，支持：linear / easeIn / easeOut / easeInOut / elastic / backOut`,
+          };
+        }
+        parsedEv.easing = ev.easing as CameraEasing;
+      }
+      if (ev.zoom !== undefined) {
+        const z = Number(ev.zoom);
+        if (!Number.isFinite(z) || z < 0.35 || z > 3.0) {
+          return { ok: false, error: `events[${i}].zoom 必须在 0.35 ~ 3.0 之间` };
+        }
+        parsedEv.zoom = z;
+      }
+      if (ev.rotate !== undefined) {
+        const r = Number(ev.rotate);
+        if (!Number.isFinite(r) || Math.abs(r) > 3600) {
+          return { ok: false, error: `events[${i}].rotate 必须是有效角度数字（单位：度）` };
+        }
+        parsedEv.rotate = r;
+      }
+      if (ev.panX !== undefined) {
+        const px = Number(ev.panX);
+        if (!Number.isFinite(px) || px < -0.5 || px > 0.5) {
+          return { ok: false, error: `events[${i}].panX 必须在 -0.5 ~ 0.5 之间` };
+        }
+        parsedEv.panX = px;
+      }
+      if (ev.panY !== undefined) {
+        const py = Number(ev.panY);
+        if (!Number.isFinite(py) || py < -0.5 || py > 0.5) {
+          return { ok: false, error: `events[${i}].panY 必须在 -0.5 ~ 0.5 之间` };
+        }
+        parsedEv.panY = py;
+      }
+      if (ev.shake !== undefined) {
+        const s = Number(ev.shake);
+        if (!Number.isFinite(s) || s < 0 || s > 1) {
+          return { ok: false, error: `events[${i}].shake 必须在 0 ~ 1 之间` };
+        }
+        parsedEv.shake = s;
+      }
+      if (ev.chroma !== undefined) {
+        const c = Number(ev.chroma);
+        if (!Number.isFinite(c) || c < 0 || c > 1) {
+          return { ok: false, error: `events[${i}].chroma 必须在 0 ~ 1 之间` };
+        }
+        parsedEv.chroma = c;
+      }
+      if (ev.flash !== undefined) {
+        const fl = Number(ev.flash);
+        if (!Number.isFinite(fl) || fl < 0 || fl > 1) {
+          return { ok: false, error: `events[${i}].flash 必须在 0 ~ 1 之间` };
+        }
+        parsedEv.flash = fl;
+      }
+      if (ev.flashColor !== undefined) {
+        if (typeof ev.flashColor !== 'string' || !VALID_FLASH_COLORS.has(ev.flashColor)) {
+          return {
+            ok: false,
+            error: `events[${i}].flashColor 无效，支持：accent / warning / danger / white`,
+          };
+        }
+        parsedEv.flashColor = ev.flashColor as CameraEvent['flashColor'];
+      }
+      if (ev.theme !== undefined) {
+        if (typeof ev.theme !== 'string' || !VALID_THEME_IDS.has(ev.theme)) {
+          return {
+            ok: false,
+            error: `events[${i}].theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest`,
+          };
+        }
+        parsedEv.theme = ev.theme as ThemeId;
+      }
+
+      events.push(parsedEv);
+    }
+    events.sort((a, b) => a.t - b.t);
   }
 
   if (hasTaps) {
@@ -95,7 +225,7 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       taps.push(val);
     }
     taps.sort((a, b) => a - b);
-    const beatmap: Beatmap = { title, bpm, offset, audioUrl, taps };
+    const beatmap: Beatmap = { title, bpm, offset, audioUrl, theme, taps, events };
     return { ok: true, beatmap, beatCount: taps.length };
   }
 
@@ -118,16 +248,40 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
     sections.push({ bpm: secBpm, beats: secBeats });
   }
 
-  const beatmap: Beatmap = { title, bpm: bpm ?? sections[0].bpm, offset, audioUrl, sections };
+  const beatmap: Beatmap = {
+    title,
+    bpm: bpm ?? sections[0].bpm,
+    offset,
+    audioUrl,
+    theme,
+    sections,
+    events,
+  };
   return { ok: true, beatmap, beatCount: countBeatmapTaps(beatmap) };
 }
 
 export function createSampleBeatmapJson(): string {
   const sample: Beatmap = {
-    title: '示例乐谱（自定义）',
+    title: '示例乐谱（含镜头与主题演出）',
     bpm: 120,
+    theme: 'daylight',
     offset: 0,
-    taps: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0],
+    taps: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0],
+    events: [
+      { t: 0.5, duration: 0.5, zoom: 1.18, rotate: -6, easing: 'backOut' },
+      { t: 2.0, duration: 1.0, zoom: 0.82, rotate: 12, theme: 'sunset', easing: 'easeInOut' },
+      {
+        t: 3.5,
+        duration: 0,
+        theme: 'cyber',
+        shake: 0.45,
+        chroma: 0.6,
+        flash: 0.35,
+        flashColor: 'accent',
+      },
+      { t: 3.5, duration: 1.0, zoom: 1.25, rotate: 360, easing: 'easeInOut' },
+      { t: 5.0, duration: 0.8, zoom: 1.0, rotate: 360, theme: 'daylight', easing: 'easeOut' },
+    ],
   };
   return JSON.stringify(sample, null, 2);
 }

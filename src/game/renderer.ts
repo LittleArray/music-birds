@@ -47,8 +47,8 @@ function drawSky(
   S: SimulationState,
   C: ThemeColors,
 ): void {
-  // Oversized sky fill so camera tilt/shake never reveals edges
-  const pad = Math.max(W, H) * 0.16;
+  // Generous oversized sky fill so large zoom-outs and 360° rotations never expose blank edges
+  const pad = Math.max(W, H) * 2.5;
   g.fillStyle = C.sky;
   g.fillRect(-pad, -pad, W + pad * 2, H + pad * 2);
 
@@ -123,7 +123,7 @@ function drawHills(
   C: ThemeColors,
 ): void {
   const gh = H * GROUND_H;
-  const pad = W * 0.14;
+  const pad = Math.max(W, H) * 1.4;
   const beatLift = S.fx.beatPulse * H * 0.008;
 
   for (let layer = 0; layer < 2; layer++) {
@@ -159,15 +159,17 @@ function drawPipes(
   const capH = Math.max(6, H * 0.032);
   const over = pw * 0.08;
   const gh = H * GROUND_H;
-  const topBleed = H * 0.14;
+  const topBleed = H * 1.5;
   const birdXPx = W * BIRD_X_W;
+  const zoomScale = Math.max(0.35, S.camera.scriptZoom * S.camera.zoom);
+  const cullMargin = Math.max(W, H) * (1 / zoomScale);
 
   for (const pipe of lv.pipes) {
     const cx = birdXPx + SPEED_H * (pipe.t - S.song) * H;
     const x = cx - pw / 2;
-    if (x > W + over + 40 || x + pw + over < -over - 40) continue;
-    const top = pipe.gapTop * H;
-    const bottom = pipe.gapBottom * H;
+    if (x > W + cullMargin || x + pw + over < -cullMargin) continue;
+    const top = (pipe.gapTop - S.camY) * H;
+    const bottom = (pipe.gapBottom - S.camY) * H;
     const flash = pipe.clearFlash || 0;
 
     g.save();
@@ -213,7 +215,7 @@ function drawGround(
   C: ThemeColors,
 ): void {
   const gh = H * GROUND_H;
-  const pad = Math.max(W, H) * 0.16;
+  const pad = Math.max(W, H) * 2.2;
 
   g.save();
   g.fillStyle = C.border;
@@ -461,7 +463,7 @@ function drawBird(
   const b = S.bird;
   const r = H * R_H;
   const bx = W * BIRD_X_W;
-  const by = b.y * H;
+  const by = (b.y - S.camY) * H;
 
   // Chromatic aberration RGB ghost split during impact / hitstop
   if (chromaPx > 0.4) {
@@ -509,7 +511,10 @@ function drawPathGuide(
   const baseR = H * R_H;
   const lastT = lv.beats[lv.N - 1].t;
   const birdXPx = W * BIRD_X_W;
-  const maxVisibleX = W + baseR * 4;
+  const zoomScale = Math.max(0.35, S.camera.scriptZoom * S.camera.zoom);
+  const extraVis = Math.max(W, H) * Math.max(0, 1 / zoomScale - 0.8);
+  const maxVisibleX = W + baseR * 4 + extraVis;
+  const minVisibleX = -baseR * 3 - extraVis;
 
   g.save();
   // 整条未来飞行轨迹
@@ -522,7 +527,7 @@ function drawPathGuide(
   for (let t = Math.max(0, song); t <= lastT + 1e-9; t += 0.02) {
     const xx = birdXPx + SPEED_H * (t - song) * H;
     if (xx > maxVisibleX) break;
-    const yy = pathYAt(lv.path, t) * H;
+    const yy = (pathYAt(lv.path, t) - S.camY) * H;
     if (!started) {
       g.moveTo(xx, yy);
       started = true;
@@ -537,35 +542,35 @@ function drawPathGuide(
   for (let i = S.nextBeat; i < lv.beats.length; i++) {
     const beat = lv.beats[i];
     const xx = birdXPx + SPEED_H * (beat.t - song) * H;
-    if (xx < -baseR * 3 || xx > maxVisibleX) continue;
-    const yy = beat.y * H;
+    if (xx < minVisibleX || xx > maxVisibleX) continue;
+    const yy = (beat.y - S.camY) * H;
     const isNext = i === S.nextBeat;
     const active = isNext && Math.abs(song - beat.t) <= HIT_WINDOW;
 
     g.save();
     g.strokeStyle = C.accent;
-    g.lineWidth = Math.max(1.2, baseR * (active ? 0.15 : isNext ? 0.11 : 0.085));
-    g.globalAlpha = active ? 1 : isNext ? 0.85 : 0.4;
-    if (!active) g.setLineDash([baseR * 0.32, baseR * 0.3]);
+    g.lineWidth = Math.max(1.5, baseR * (active ? 0.18 : isNext ? 0.13 : 0.1));
+    g.globalAlpha = active ? 1 : isNext ? 0.88 : 0.45;
+    if (!active) g.setLineDash([baseR * 0.4, baseR * 0.34]);
 
     // Approach-ring pulse on the active beat
-    const ringScale = active ? 1.6 + Math.sin(S.time * 28) * 0.08 : 1.6;
+    const ringScale = active ? 2.25 + Math.sin(S.time * 28) * 0.11 : 2.25;
     g.beginPath();
     g.arc(xx, yy, baseR * ringScale, 0, Math.PI * 2);
     g.stroke();
 
     if (active) {
       g.setLineDash([]);
-      g.globalAlpha = 0.18;
+      g.globalAlpha = 0.2;
       g.fillStyle = C.accent;
       g.beginPath();
       g.arc(xx, yy, baseR * ringScale, 0, Math.PI * 2);
       g.fill();
 
       g.globalAlpha = 0.95;
-      g.lineWidth = Math.max(1.5, baseR * 0.13);
+      g.lineWidth = Math.max(1.8, baseR * 0.15);
       g.beginPath();
-      g.arc(xx, yy, baseR * 1.25, 0, Math.PI * 2);
+      g.arc(xx, yy, baseR * 1.72, 0, Math.PI * 2);
       g.stroke();
     }
     g.restore();

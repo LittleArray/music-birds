@@ -9,6 +9,7 @@ export const NANATSUKAZE_BEATMAP: Beatmap = {
   title: '空耳 - ナナツカゼ',
   bpm: 145.00,
   audioUrl: '/audio/nanatsukaze.mp3',
+  theme: 'daylight',
   offset: 0,
   taps: [
     0.834, 1.661, 2.489, 3.317, 4.144, 4.972, 5.799, 6.627, 7.455, 8.282,
@@ -47,5 +48,38 @@ export const NANATSUKAZE_BEATMAP: Beatmap = {
     144.833, 145.243, 145.661, 146.070, 146.488, 146.906, 147.312, 147.730, 148.139, 148.557,
     148.966, 149.384, 149.794, 150.212, 150.630, 151.039, 151.256, 151.448, 151.654, 151.863,
     152.069, 152.386, 152.603, 152.943, 153.146, 153.358, 153.567, 153.944, 154.298, 154.748,
+  ],
+  events: [
+    // 前奏：晴空主题，轻微广角缓推入场
+    { t: 0.0, duration: 0.0, zoom: 0.9, rotate: 0, theme: 'daylight' },
+    { t: 0.834, duration: 4.0, zoom: 1.0, rotate: 0, easing: 'easeOut' },
+    // 13.66s 首段鼓点切入：渐变进入落日暖色
+    { t: 13.659, duration: 0.8, zoom: 1.15, rotate: -6, theme: 'sunset', easing: 'backOut', flash: 0.28, flashColor: 'accent' },
+    { t: 16.5, duration: 0.8, zoom: 0.96, rotate: 0, easing: 'easeInOut' },
+    // 19.76s 主歌重拍爆发：硬切午夜霓虹！
+    { t: 19.76, duration: 0, theme: 'midnight', shake: 0.45, chroma: 0.55, flash: 0.38, flashColor: 'warning' },
+    { t: 19.76, duration: 0.45, zoom: 1.24, rotate: 8, easing: 'backOut' },
+    { t: 21.5, duration: 1.2, zoom: 1.04, rotate: 0, easing: 'easeOut' },
+    // 30.32s 十六分底鼓连击：大角度左右摆镜 + 硬切赛博霓虹
+    { t: 30.317, duration: 0, theme: 'cyber', chroma: 0.5, flash: 0.3, flashColor: 'accent' },
+    { t: 30.317, duration: 0.5, zoom: 1.28, rotate: -14, easing: 'easeOut' },
+    { t: 31.55, duration: 0.55, zoom: 1.32, rotate: 14, easing: 'easeInOut', shake: 0.35 },
+    { t: 33.2, duration: 1.2, zoom: 1.02, rotate: 0, theme: 'midnight', easing: 'easeOut' },
+    // 60.0s 中段高潮：360° 桶滚大旋转 + 渐变至赛博脉冲
+    { t: 60.0, duration: 1.65, zoom: 1.22, rotate: 360, theme: 'cyber', easing: 'easeInOut', chroma: 0.65, flash: 0.35, flashColor: 'accent' },
+    { t: 62.0, duration: 0.9, zoom: 1.0, rotate: 360, easing: 'easeOut' },
+    // 89.5s 无鼓过渡桥段：电影感大广角拉远 + 柔和渐变为樱雪
+    { t: 89.5, duration: 2.2, zoom: 0.74, rotate: 352, theme: 'sakura', easing: 'easeInOut' },
+    // 99.2s 终段副歌 Drop：硬切午夜 + 强力拉近 + 震屏色散
+    { t: 99.2, duration: 0, theme: 'midnight', shake: 0.6, chroma: 0.8, flash: 0.5, flashColor: 'warning' },
+    { t: 99.2, duration: 0.42, zoom: 1.34, rotate: 372, easing: 'backOut' },
+    { t: 101.2, duration: 1.1, zoom: 1.06, rotate: 360, easing: 'easeOut' },
+    // 120.0s 后段高潮：硬切赛博 + 大摆角旋转切换
+    { t: 120.0, duration: 0, theme: 'cyber', flash: 0.32, flashColor: 'accent' },
+    { t: 120.0, duration: 0.6, zoom: 1.22, rotate: 342, easing: 'easeOut' },
+    { t: 124.5, duration: 0.7, zoom: 1.22, rotate: 378, easing: 'easeInOut', chroma: 0.45 },
+    { t: 129.0, duration: 1.4, zoom: 1.0, rotate: 360, theme: 'forest', easing: 'easeOut' },
+    // 152.0s 尾声收镜：平滑拉远并渐变回晴空
+    { t: 152.0, duration: 2.5, zoom: 0.82, rotate: 360, theme: 'daylight', easing: 'easeInOut' },
   ],
 };

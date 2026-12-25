@@ -7,18 +7,16 @@ import {
   HIT_WINDOW,
   HR_H,
   MAXFALL,
-  MIN_CLEAR,
   MIN_LEAD,
   MIN_PIPE,
   PIPE_EXTRA_GAP,
   PIPE_MARGIN,
   PIPE_MAX_SPACING_W,
   PIPE_MIN_SPACING_W,
-  R_H,
   SPEED_W,
   STEP,
 } from './constants';
-import type { Beatmap, LevelData, PathPoint, Pipe } from './types';
+import type { Beatmap, CameraEvent, LevelData, PathPoint, Pipe } from './types';
 
 function hasBeatmapData(bm: Beatmap | undefined): bm is Beatmap {
   if (!bm) return false;
@@ -50,8 +48,9 @@ export function pathYAt(path: PathPoint[] | null | undefined, t: number): number
 }
 
 /**
- * 关卡生成器：拍点轨迹来自「每一拍立刻扇一次」；管道随机，但只保留
- * 能让这条拍点轨迹通过的位置和高度。拍点判定负责保证唯一解。
+ * 关卡生成器：使用恒定重力 + 恒定扇翅力度在世界纵坐标中模拟整曲轨迹，
+ * 管道直接围绕世界轨迹生成，配合垂直跟随镜头，既保证每次起跳手感完全一致，
+ * 又能适配任意时长与变速的歌曲。
  */
 export function makePipes(path: PathPoint[], taps: number[], count: number): Pipe[] {
   const pipes: Pipe[] = [];
@@ -73,10 +72,8 @@ export function makePipes(path: PathPoint[], taps: number[], count: number): Pip
     const extra = Math.min(PIPE_EXTRA_GAP, maxGap - req);
     if (extra >= 0) {
       const gap = req + Math.random() * extra;
-      let lo = ymax + HR_H + PIPE_MARGIN - gap / 2;
-      let hi = ymin - HR_H - PIPE_MARGIN + gap / 2;
-      lo = Math.max(lo, gap / 2 + MIN_PIPE);
-      hi = Math.min(hi, GROUND_TOP - MIN_PIPE - gap / 2);
+      const lo = ymax + HR_H + PIPE_MARGIN - gap / 2;
+      const hi = ymin - HR_H - PIPE_MARGIN + gap / 2;
       if (lo <= hi) {
         const cy = lo + (hi - lo) * Math.random();
         pipes.push({
@@ -122,11 +119,21 @@ export function buildLevel(
     }
   }
 
-  let taps = raw.map((t) => t + audioLagMs / 1000 - inputLagMs / 1000);
+  const lagShift = audioLagMs / 1000 - inputLagMs / 1000;
+  let taps = raw.map((t) => t + lagShift);
+  let leadShift = 0;
   if (taps.length && taps[0] < MIN_LEAD) {
-    const add = MIN_LEAD - taps[0];
-    taps = taps.map((t) => t + add);
+    leadShift = MIN_LEAD - taps[0];
+    taps = taps.map((t) => t + leadShift);
   }
+
+  const events: CameraEvent[] = (beatmap.events || [])
+    .filter((ev) => Number.isFinite(ev.t))
+    .map((ev) => ({
+      ...ev,
+      t: Math.max(0, offset + ev.t + lagShift + leadShift),
+    }))
+    .sort((a, b) => a.t - b.t);
 
   const N = taps.length;
   if (!N) return null;
@@ -137,96 +144,56 @@ export function buildLevel(
     intervals.push(taps[i] - taps[i - 1]);
   }
   const sumT = intervals.reduce((a, t) => a + t, 0);
-  const ratio = sumT > 1e-9 ? intervals.reduce((a, t) => a + t * t, 0) / sumT : 0.5;
+  const ratio = sumT > 1e-9 ? intervals.reduce((a, t) => a + t * t, 0) / sumT : 0.45;
 
-  function tryBuildWithGravity(gravity: number): Omit<LevelData, 'pipes'> | null {
-    // 为每一拍规划安全且富有律动起伏的目标高度，保证高重力下既利落又不撞顶/落地
-    const targets: number[] = [];
-    for (let i = 0; i < N; i++) {
-      const dtNext = i + 1 < N ? Math.max(0.08, taps[i + 1] - taps[i]) : 0.42;
-      const apexRise = (gravity * dtNext * dtNext) / 8;
-      const minSafeY = R_H + MIN_PIPE + PIPE_MARGIN + apexRise;
-      const wave = 0.46 + 0.11 * Math.sin(i * 0.55);
-      targets.push(Math.max(Math.min(wave, 0.68), Math.min(0.68, minSafeY)));
+  // 恒定重力 + 恒定单次扇翅力度：每一拍的向上推力完全一致
+  const gravity = BASE_GRAVITY;
+  const clampedRatio = Math.max(0.36, Math.min(0.52, ratio));
+  const flap = -0.5 * gravity * clampedRatio;
+  const yStart = 0.45;
+  const vyStart = flap;
+
+  const path: PathPoint[] = [{ t: 0, y: yStart }];
+  let y = yStart;
+  let vy = vyStart;
+  let t = 0;
+  let ti = 0;
+
+  while (t < endT - 1e-12) {
+    while (ti < N && taps[ti] <= t + 1e-12) {
+      vy = flap;
+      ti++;
     }
-
-    const yStart = 0.52;
-    const dt0 = Math.max(0.12, taps[0]);
-    const vyStart = Math.min(
-      -0.12,
-      Math.max(-1.6, (targets[0] - yStart) / dt0 - 0.5 * gravity * dt0),
-    );
-
-    const path: PathPoint[] = [{ t: 0, y: yStart }];
-    const flaps: number[] = new Array(N);
-    let y = yStart;
-    let vy = vyStart;
-    let t = 0;
-    let ti = 0;
-
-    while (t < endT - 1e-12) {
-      while (ti < N && taps[ti] <= t + 1e-12) {
-        const dtNext = ti + 1 < N ? Math.max(0.08, taps[ti + 1] - taps[ti]) : 0.42;
-        const yNext = ti + 1 < N ? targets[ti + 1] : 0.48;
-        const vReq = (yNext - y) / dtNext - 0.5 * gravity * dtNext;
-        const clampedFlap = Math.min(-0.22, Math.max(-1.65, vReq));
-        flaps[ti] = clampedFlap;
-        vy = clampedFlap;
-        ti++;
-      }
-      vy = Math.min(vy + gravity * STEP, MAXFALL);
-      y += vy * STEP;
-      t += STEP;
-      path.push({ t, y });
-    }
-
-    let pMin = Infinity;
-    let pMax = -Infinity;
-    for (const p of path) {
-      if (p.y < pMin) pMin = p.y;
-      if (p.y > pMax) pMax = p.y;
-    }
-
-    if (pMin < R_H + MIN_CLEAR - 1e-9 || pMax > GROUND_TOP - R_H - MIN_CLEAR + 1e-9) {
-      return null;
-    }
-
-    const beats = taps.map((tapT, idx) => ({
-      t: tapT,
-      y: pathYAt(path, tapT),
-      flap: flaps[idx] ?? -0.5 * gravity * ratio,
-    }));
-
-    return {
-      title: beatmap.title,
-      audioUrl: beatmap.audioUrl,
-      gravity,
-      flap: -0.5 * gravity * ratio,
-      path,
-      beats,
-      yStart,
-      vyStart,
-      endT,
-      N,
-      ratio,
-      hitWindow: HIT_WINDOW,
-      gateHalf: GATE_HALF,
-      margin: PIPE_MARGIN,
-      inputLagMs,
-      audioLagMs,
-    };
+    vy = Math.min(vy + gravity * STEP, MAXFALL);
+    y += vy * STEP;
+    t += STEP;
+    path.push({ t, y });
   }
 
-  let gravity = BASE_GRAVITY;
-  let built: Omit<LevelData, 'pipes'> | null = null;
-  for (let k = 0; k < 10 && !built; k++) {
-    built = tryBuildWithGravity(gravity);
-    if (!built) gravity *= 0.88;
-  }
-  if (!built) return null;
+  const beats = taps.map((tapT) => ({
+    t: tapT,
+    y: pathYAt(path, tapT),
+  }));
 
   return {
-    ...built,
-    pipes: makePipes(built.path, taps, N),
+    title: beatmap.title,
+    audioUrl: beatmap.audioUrl,
+    theme: beatmap.theme,
+    gravity,
+    flap,
+    path,
+    beats,
+    events,
+    pipes: makePipes(path, taps, N),
+    yStart,
+    vyStart,
+    endT,
+    N,
+    ratio,
+    hitWindow: HIT_WINDOW,
+    gateHalf: GATE_HALF,
+    margin: PIPE_MARGIN,
+    inputLagMs,
+    audioLagMs,
   };
 }

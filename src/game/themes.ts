@@ -1,0 +1,236 @@
+import type { CameraEasing, CameraEvent, ThemeColors, ThemeId } from './types';
+
+export interface ThemePreset {
+  id: ThemeId;
+  name: string;
+  colors: ThemeColors;
+}
+
+export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: 'daylight',
+    name: '晴空',
+    colors: {
+      sky: '#ffffff',
+      bg: '#f5f6f8',
+      accent: '#2f6fed',
+      onAccent: '#ffffff',
+      text: '#111111',
+      text2: '#555555',
+      border: '#e2e2e6',
+      success: '#2f9e5f',
+      warning: '#e59a1a',
+      danger: '#d64545',
+    },
+  },
+  {
+    id: 'sunset',
+    name: '落日',
+    colors: {
+      sky: '#fff3e4',
+      bg: '#f7e5d2',
+      accent: '#eb5a28',
+      onAccent: '#ffffff',
+      text: '#2c1810',
+      text2: '#7a4f3b',
+      border: '#ebd0b7',
+      success: '#2b8a78',
+      warning: '#f5a623',
+      danger: '#d93848',
+    },
+  },
+  {
+    id: 'midnight',
+    name: '午夜',
+    colors: {
+      sky: '#0d1326',
+      bg: '#080c19',
+      accent: '#38bdf8',
+      onAccent: '#071324',
+      text: '#f1f5f9',
+      text2: '#94a3b8',
+      border: '#23304d',
+      success: '#22d3a6',
+      warning: '#fbbf24',
+      danger: '#fb7185',
+    },
+  },
+  {
+    id: 'sakura',
+    name: '樱雪',
+    colors: {
+      sky: '#fff5f8',
+      bg: '#fae8ef',
+      accent: '#e14b86',
+      onAccent: '#ffffff',
+      text: '#2d1422',
+      text2: '#7d4d63',
+      border: '#f0cedb',
+      success: '#4ea87a',
+      warning: '#f59e42',
+      danger: '#d93654',
+    },
+  },
+  {
+    id: 'cyber',
+    name: '赛博',
+    colors: {
+      sky: '#12091f',
+      bg: '#0a0512',
+      accent: '#ff2e97',
+      onAccent: '#ffffff',
+      text: '#f8f7ff',
+      text2: '#b8a9d9',
+      border: '#321c52',
+      success: '#00e5ff',
+      warning: '#ffe600',
+      danger: '#ff3b5c',
+    },
+  },
+  {
+    id: 'forest',
+    name: '森屿',
+    colors: {
+      sky: '#eef6f0',
+      bg: '#dfece3',
+      accent: '#1f8a5b',
+      onAccent: '#ffffff',
+      text: '#12291e',
+      text2: '#4b6e5d',
+      border: '#c7dfd0',
+      success: '#2b6e63',
+      warning: '#d9921c',
+      danger: '#c94a3c',
+    },
+  },
+];
+
+const PRESET_MAP = new Map<ThemeId, ThemeColors>(THEME_PRESETS.map((p) => [p.id, p.colors]));
+
+export const VALID_THEME_IDS: ReadonlySet<string> = new Set(THEME_PRESETS.map((p) => p.id));
+
+export function getThemeColorsById(id: ThemeId | undefined, fallback: ThemeColors): ThemeColors {
+  if (!id) return fallback;
+  return PRESET_MAP.get(id) ?? fallback;
+}
+
+type RGB = [number, number, number];
+
+const rgbCache = new Map<string, RGB>();
+
+function parseColorToRgb(color: string): RGB {
+  const cached = rgbCache.get(color);
+  if (cached) return cached;
+
+  const trimmed = color.trim();
+  let rgb: RGB = [128, 128, 128];
+
+  if (trimmed.startsWith('#')) {
+    const hex = trimmed.slice(1);
+    if (hex.length === 3) {
+      rgb = [
+        parseInt(hex[0] + hex[0], 16),
+        parseInt(hex[1] + hex[1], 16),
+        parseInt(hex[2] + hex[2], 16),
+      ];
+    } else if (hex.length >= 6) {
+      rgb = [
+        parseInt(hex.slice(0, 2), 16),
+        parseInt(hex.slice(2, 4), 16),
+        parseInt(hex.slice(4, 6), 16),
+      ];
+    }
+  } else {
+    const m = trimmed.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (m) {
+      rgb = [Number(m[1]), Number(m[2]), Number(m[3])];
+    }
+  }
+
+  rgbCache.set(color, rgb);
+  return rgb;
+}
+
+function lerpColor(a: string, b: string, k: number): string {
+  if (k <= 0.001) return a;
+  if (k >= 0.999) return b;
+  const ca = parseColorToRgb(a);
+  const cb = parseColorToRgb(b);
+  const r = Math.round(ca[0] + (cb[0] - ca[0]) * k);
+  const g = Math.round(ca[1] + (cb[1] - ca[1]) * k);
+  const bl = Math.round(ca[2] + (cb[2] - ca[2]) * k);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+export function lerpThemeColors(a: ThemeColors, b: ThemeColors, k: number): ThemeColors {
+  if (k <= 0.001) return a;
+  if (k >= 0.999) return b;
+  return {
+    sky: lerpColor(a.sky, b.sky, k),
+    bg: lerpColor(a.bg, b.bg, k),
+    accent: lerpColor(a.accent, b.accent, k),
+    onAccent: lerpColor(a.onAccent, b.onAccent, k),
+    text: lerpColor(a.text, b.text, k),
+    text2: lerpColor(a.text2, b.text2, k),
+    border: lerpColor(a.border, b.border, k),
+    success: lerpColor(a.success, b.success, k),
+    warning: lerpColor(a.warning, b.warning, k),
+    danger: lerpColor(a.danger, b.danger, k),
+  };
+}
+
+function evalThemeEasing(u: number, easing: CameraEasing = 'easeInOut'): number {
+  const x = Math.max(0, Math.min(1, u));
+  if (easing === 'linear') return x;
+  if (easing === 'easeIn') return x * x * x;
+  if (easing === 'easeOut') return 1 - (1 - x) ** 3;
+  // easeInOut (cubic) — smooth color fades shouldn't overshoot out of gamut
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+}
+
+/**
+ * Evaluates the active theme palette at `songTime`, supporting both instant hard cuts
+ * (`duration: 0`) and smooth cross-fades (`duration > 0`).
+ */
+export function evaluateScriptedTheme(
+  baseColors: ThemeColors,
+  events: CameraEvent[],
+  songTime: number,
+  reducedMotion: boolean,
+): ThemeColors {
+  let current = baseColors;
+
+  for (const ev of events) {
+    if (!ev.theme) continue;
+    if (songTime < ev.t) break;
+    const target = getThemeColorsById(ev.theme, current);
+    const dur = reducedMotion ? 0 : Math.max(0, ev.duration ?? 0.6);
+    if (dur <= 1e-6 || songTime >= ev.t + dur) {
+      current = target;
+    } else {
+      const k = evalThemeEasing((songTime - ev.t) / dur, ev.easing);
+      current = lerpThemeColors(current, target, k);
+    }
+  }
+
+  return current;
+}
+
+/**
+ * Applies a ThemeColors palette onto an element's inline `--dsh-*` CSS variables
+ * so HUD, icon buttons, and bloom pulse stay in sync with canvas theme switches.
+ */
+export function applyThemeCssVars(el: HTMLElement | null, c: ThemeColors): void {
+  if (!el) return;
+  const s = el.style;
+  s.setProperty('--dsh-surface', c.sky);
+  s.setProperty('--dsh-bg', c.bg);
+  s.setProperty('--dsh-accent', c.accent);
+  s.setProperty('--dsh-on-accent', c.onAccent);
+  s.setProperty('--dsh-text', c.text);
+  s.setProperty('--dsh-text-2', c.text2);
+  s.setProperty('--dsh-border', c.border);
+  s.setProperty('--dsh-success', c.success);
+  s.setProperty('--dsh-warning', c.warning);
+  s.setProperty('--dsh-danger', c.danger);
+}

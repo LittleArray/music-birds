@@ -1,3 +1,5 @@
+import type { CameraEasing, CameraEvent } from './types';
+
 export interface CameraState {
   zoom: number;
   zoomTarget: number;
@@ -14,6 +16,11 @@ export interface CameraState {
   chroma: number;
   flash: number;
   flashColor: 'accent' | 'warning' | 'danger' | 'white';
+  // Scripted beatmap camera track
+  scriptZoom: number;
+  scriptRotateDeg: number;
+  scriptPanX: number;
+  scriptPanY: number;
 }
 
 export interface CameraTransform {
@@ -41,6 +48,10 @@ export function createCameraState(): CameraState {
     chroma: 0,
     flash: 0,
     flashColor: 'white',
+    scriptZoom: 1,
+    scriptRotateDeg: 0,
+    scriptPanX: 0,
+    scriptPanY: 0,
   };
 }
 
@@ -58,6 +69,76 @@ export function resetCamera(cam: CameraState, startZoom = 1): void {
   cam.trauma = 0;
   cam.chroma = 0;
   cam.flash = 0;
+  cam.scriptZoom = 1;
+  cam.scriptRotateDeg = 0;
+  cam.scriptPanX = 0;
+  cam.scriptPanY = 0;
+}
+
+function evalEasing(u: number, easing: CameraEasing = 'easeInOut'): number {
+  const x = Math.max(0, Math.min(1, u));
+  if (easing === 'linear') return x;
+  if (easing === 'easeIn') return x * x * x;
+  if (easing === 'easeOut') return 1 - (1 - x) ** 3;
+  if (easing === 'backOut') {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2;
+  }
+  if (easing === 'elastic') {
+    if (x === 0 || x === 1) return x;
+    return 2 ** (-10 * x) * Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+  }
+  // easeInOut (cubic)
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+}
+
+/**
+ * Evaluates all beatmap-scripted camera keyframe properties (zoom, rotate, panX, panY)
+ * at the given song timestamp so transitions remain 100% deterministic.
+ */
+export function evaluateScriptedCamera(
+  cam: CameraState,
+  events: CameraEvent[],
+  songTime: number,
+  reducedMotion: boolean,
+): void {
+  if (reducedMotion || !events.length) {
+    cam.scriptZoom = 1;
+    cam.scriptRotateDeg = 0;
+    cam.scriptPanX = 0;
+    cam.scriptPanY = 0;
+    return;
+  }
+
+  let curZoom = 1;
+  let curRot = 0;
+  let curPanX = 0;
+  let curPanY = 0;
+
+  for (const ev of events) {
+    if (songTime < ev.t) break;
+    const dur = Math.max(0, ev.duration ?? 0.4);
+    const k = dur <= 1e-6 ? 1 : evalEasing((songTime - ev.t) / dur, ev.easing);
+
+    if (typeof ev.zoom === 'number') {
+      curZoom = curZoom + (ev.zoom - curZoom) * k;
+    }
+    if (typeof ev.rotate === 'number') {
+      curRot = curRot + (ev.rotate - curRot) * k;
+    }
+    if (typeof ev.panX === 'number') {
+      curPanX = curPanX + (ev.panX - curPanX) * k;
+    }
+    if (typeof ev.panY === 'number') {
+      curPanY = curPanY + (ev.panY - curPanY) * k;
+    }
+  }
+
+  cam.scriptZoom = Math.max(0.35, Math.min(3.0, curZoom));
+  cam.scriptRotateDeg = curRot;
+  cam.scriptPanX = Math.max(-0.5, Math.min(0.5, curPanX));
+  cam.scriptPanY = Math.max(-0.5, Math.min(0.5, curPanY));
 }
 
 export function punchZoom(cam: CameraState, impulse: number): void {
@@ -171,10 +252,10 @@ export function getCameraTransform(
   const shakeRot = nr * shake * 0.048;
 
   return {
-    zoom: cam.zoom,
-    tilt: cam.tilt + shakeRot,
-    tx: cam.panX + cam.kickX + shakeX,
-    ty: cam.panY + cam.kickY + shakeY,
+    zoom: cam.zoom * cam.scriptZoom,
+    tilt: cam.tilt + (cam.scriptRotateDeg * Math.PI) / 180 + shakeRot,
+    tx: cam.panX + cam.scriptPanX * height + cam.kickX + shakeX,
+    ty: cam.panY + cam.scriptPanY * height + cam.kickY + shakeY,
     chromaPx: cam.chroma * Math.min(width, height) * 0.014,
   };
 }

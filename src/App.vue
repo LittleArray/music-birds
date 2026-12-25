@@ -14,6 +14,7 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 const settingsRef = ref<InstanceType<typeof SettingsModal> | null>(null);
 
 const {
+  mode,
   score,
   combo,
   best,
@@ -31,6 +32,7 @@ const {
   bloomKey,
   overlay,
   settingsOpen,
+  selectedTheme,
   activePresetId,
   customBeatmap,
   customAudioName,
@@ -39,10 +41,13 @@ const {
   handleStartButtonClick,
   toggleTas,
   toggleSound,
+  togglePause,
+  restartGame,
   adjustLag,
   resetLags,
   openSettings,
   closeSettings,
+  selectTheme,
   selectPreset,
   importBeatmapText,
   importAudioFile,
@@ -66,18 +71,20 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
     <GameHud :visible="hudVisible" :score="score" :combo="combo" :best="bestHud" />
 
     <TopControls
-      :muted="muted"
+      :mode="mode"
       :assist="assist"
-      @toggle-sound="toggleSound"
       @toggle-tas="toggleTas"
+      @toggle-pause="togglePause"
       @open-settings="openSettings"
     />
 
     <GameOverlay
+      :mode="mode"
       :overlay="overlay"
       :best="best"
       :track-label="`${activeTrackInfo.title} · ${activeTrackInfo.beatCount} 拍`"
       @start="handleStartButtonClick"
+      @restart="restartGame"
       @open-settings="openSettings"
     />
 
@@ -92,6 +99,7 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :assist="assist"
       :input-lag-ms="inputLagMs"
       :audio-lag-ms="audioLagMs"
+      :selected-theme="selectedTheme"
       :active-preset-id="activePresetId"
       :custom-beatmap="customBeatmap"
       :custom-audio-name="customAudioName"
@@ -101,6 +109,7 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       @toggle-tas="toggleTas"
       @adjust-lag="adjustLag"
       @reset-lags="resetLags"
+      @select-theme="selectTheme"
       @select-preset="selectPreset"
       @import-beatmap="handleImportBeatmap"
       @import-audio="importAudioFile"
