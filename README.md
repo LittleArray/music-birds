@@ -11,7 +11,7 @@
 - **6 种点击音效与独立音量**：内置底鼓、拍手、军鼓、木鱼、踩镲、风铃 6 种零延迟 Web Audio 打击音效，支持 **音乐（BGM）/ 音效（SFX）独立音量滑块**，并允许曲谱按时间段或拍号自定义每段音效。
 - **单一双向偏移与实时校准**：支持 `-300 ~ +300 ms` 双向全局偏移、内置 **120 BPM 实时听拍校准器**，并在结算页根据本局平均早晚误差给出「一键应用」建议。
 - **速度挑战与动态镜头**：支持 `1× ~ 1.5×` 变速挑战（音画同步加速）、脚本化镜头演出（缩放、360° 桶滚、震屏、色散、主题渐变/硬切）与全屏自适应画布。
-- **自定义乐谱与 Demucs 自动制谱**：支持在设置页导入 JSON 乐谱与本地音频文件，仓库内置 [scripts/generate-beatmap.py](scripts/generate-beatmap.py) 自动分离鼓轨提取底鼓拍点。
+- **自定义乐谱与自动制谱**：支持在设置页导入 JSON 乐谱与本地音频文件。仓库内置 [scripts/generate-beatmap.py](scripts/generate-beatmap.py)（全曲节拍跟踪 + 中高频清晰拍点筛选，适合大多数歌曲），也保留 [scripts/generate-kick-beatmap.py](scripts/generate-kick-beatmap.py)（Demucs 低频底鼓提取，适合底鼓清晰的曲子）。
 
 ## 操作一览
 
@@ -47,4 +47,4 @@ pnpm preview    # 预览构建产物
 ## 文档索引
 
 - 📘 **玩法与校准指南**：[docs/gameplay-guide.md](docs/gameplay-guide.md)（判定权重、宽松/严格规则、检查点云朵、TAS 辅助模式、音效与实时校准说明）
-- 🎼 **乐谱 JSON 规范**：[docs/beatmap-format.md](docs/beatmap-format.md)（`taps` / `sections`、`events` 镜头主题演出、`hitSounds` 分段音效与 Demucs 自动制谱）
+- 🎼 **乐谱 JSON 规范**：[docs/beatmap-format.md](docs/beatmap-format.md)（`taps` / `sections`、`events` 镜头主题演出、`hitSounds` 分段音效与自动制谱）

@@ -45,6 +45,59 @@ function resolveColor(
   return C[key];
 }
 
+/**
+ * Returns 0 for bright daytime skies and smoothly approaches 1 for dark night/cyber skies,
+ * so lanterns, lit windows, and moonlit clouds fade in seamlessly during theme transitions.
+ */
+function skyNightFactor(skyColor: string): number {
+  let r = 255;
+  let g = 255;
+  let b = 255;
+  const s = skyColor.trim();
+  if (s.startsWith('#')) {
+    const hex = s.slice(1);
+    if (hex.length === 3) {
+      r = parseInt(hex[0] + hex[0], 16);
+      g = parseInt(hex[1] + hex[1], 16);
+      b = parseInt(hex[2] + hex[2], 16);
+    } else if (hex.length >= 6) {
+      r = parseInt(hex.slice(0, 2), 16);
+      g = parseInt(hex.slice(2, 4), 16);
+      b = parseInt(hex.slice(4, 6), 16);
+    }
+  } else {
+    const m = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+    if (m) {
+      r = Number(m[1]);
+      g = Number(m[2]);
+      b = Number(m[3]);
+    }
+  }
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return Math.max(0, Math.min(1, (0.58 - lum) / 0.42));
+}
+
+function drawRadialGlow(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  color: string,
+  alpha: number,
+): void {
+  if (alpha <= 0.005 || radius <= 0.5) return;
+  const grad = g.createRadialGradient(x, y, 0, x, y, radius);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.save();
+  g.globalAlpha = alpha;
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(x, y, radius, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 function drawSky(
   g: CanvasRenderingContext2D,
   W: number,
@@ -56,6 +109,18 @@ function drawSky(
   const pad = Math.max(W, H) * 2.5;
   g.fillStyle = C.sky;
   g.fillRect(-pad, -pad, W + pad * 2, H + pad * 2);
+
+  // Subtle high-altitude atmospheric gradient at top of sky as the bird climbs
+  if (S.altitudeRatio > 0.05) {
+    const grad = g.createLinearGradient(0, -H * 0.25, 0, H * 0.78);
+    grad.addColorStop(0, C.accent);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save();
+    g.globalAlpha = S.altitudeRatio * 0.16;
+    g.fillStyle = grad;
+    g.fillRect(-pad, -pad, W + pad * 2, H + pad * 2);
+    g.restore();
+  }
 
   // Beat-reactive sun + soft outer halo
   const pulse = S.fx.beatPulse;
@@ -130,14 +195,18 @@ function drawHills(
   const gh = H * GROUND_H;
   const pad = Math.max(W, H) * 1.4;
   const beatLift = S.fx.beatPulse * H * 0.008;
+  // Plains & distant hills gently sink downward as altitude rises
+  const sinkY = S.altitudeRatio * H * 0.36;
+  const hillFade = Math.max(0.25, 1 - S.altitudeRatio * 0.75);
 
   for (let layer = 0; layer < 2; layer++) {
-    const base = H - gh - (layer === 0 ? H * 0.075 : H * 0.02) - beatLift * (layer + 1) * 0.5;
+    const base =
+      H - gh - (layer === 0 ? H * 0.075 : H * 0.02) - beatLift * (layer + 1) * 0.5 + sinkY * (layer === 0 ? 0.65 : 1.0);
     const amp = H * (layer === 0 ? 0.04 : 0.028);
     const off = S.time * H * (layer === 0 ? 0.02 : 0.045) + layer * 130;
     const waveLen = H * 0.2;
     g.save();
-    g.globalAlpha = layer === 0 ? 0.1 : 0.16;
+    g.globalAlpha = (layer === 0 ? 0.1 : 0.16) * hillFade;
     g.fillStyle = C.success;
     g.beginPath();
     g.moveTo(-pad, H + pad);
@@ -149,6 +218,387 @@ function drawHills(
     g.fill();
     g.restore();
   }
+}
+
+/**
+ * Low-altitude plains scenery: swaying grass meadow, spinning windmills,
+ * cozy cottages with rising chimney smoke, trees, and wooden fences.
+ * Smoothly sinks and fades out as the bird climbs into high altitude.
+ */
+function drawPlainsScenery(
+  g: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  S: SimulationState,
+  C: ThemeColors,
+): void {
+  const plainVis = Math.max(0, Math.min(1, 1 - (S.altitudeRatio - 0.15) / 0.65));
+  if (plainVis <= 0.01) return;
+
+  const gh = H * GROUND_H;
+  // Keep plains anchored cleanly above the foreground floor across low & mid altitudes;
+  // only sink smoothly below the floor as the bird climbs into the upper cloud layer.
+  const sinkY = Math.max(0, S.altitudeRatio - 0.4) * H * 0.28;
+  const groundY = H - gh + sinkY;
+  const pad = Math.max(W, H) * 0.65;
+  const unit = Math.max(44, H * 0.22);
+  const night = skyNightFactor(C.sky);
+  // Smooth continuous scroll synced with simulation time
+  const scrollPx = S.time * H * (S.mode === 'play' ? 0.14 : 0.055);
+  const firstIdx = Math.floor((scrollPx - pad) / unit) - 1;
+  const lastIdx = Math.ceil((scrollPx + W + pad) / unit) + 1;
+
+  g.save();
+  g.globalAlpha = plainVis;
+
+  // Soft meadow strip right above ground line
+  const meadowH = H * 0.036;
+  g.save();
+  g.globalAlpha = plainVis * 0.26;
+  g.fillStyle = C.success;
+  g.beginPath();
+  g.moveTo(-pad, groundY + meadowH);
+  for (let x = -pad; x <= W + pad; x += 18) {
+    const wave = Math.sin((x + scrollPx) * 0.018) * H * 0.008;
+    g.lineTo(x, groundY - meadowH * 0.55 + wave);
+  }
+  g.lineTo(W + pad, groundY + meadowH);
+  g.closePath();
+  g.fill();
+  g.restore();
+
+  // Procedural plains props per scrolling tile
+  for (let idx = firstIdx; idx <= lastIdx; idx++) {
+    const x = idx * unit - scrollPx;
+    // Deterministic pseudo-hash per tile
+    const h = Math.abs(Math.sin(idx * 127.1 + 311.7) * 43758.5453) % 1;
+    const h2 = Math.abs(Math.sin(idx * 269.5 + 183.3) * 19341.123) % 1;
+    const baseY = groundY + Math.sin((x + scrollPx) * 0.018) * H * 0.005;
+
+    if (h < 0.27) {
+      // --- Animated Windmill (风车) ---
+      const towerH = H * (0.115 + h2 * 0.032);
+      const baseW = towerH * 0.38;
+      const topW = towerH * 0.2;
+      const hubY = baseY - towerH * 0.86;
+      const bladeLen = towerH * 0.62;
+      const rot = S.time * (1.7 + h2 * 0.8) + idx * 1.3;
+
+      g.save();
+      // Warm night glow behind windmill hub & doorway on dark themes
+      if (night > 0.05) {
+        const pulse = 0.88 + Math.sin(S.time * 3.1 + idx) * 0.12;
+        drawRadialGlow(g, x, hubY, bladeLen * 1.15, C.warning, plainVis * night * 0.42 * pulse);
+        drawRadialGlow(g, x, baseY - baseW * 0.22, towerH * 0.55, C.warning, plainVis * night * 0.28);
+      }
+
+      g.globalAlpha = plainVis * (0.42 + night * 0.16);
+      // Tower body
+      g.fillStyle = C.text;
+      g.beginPath();
+      g.moveTo(x - baseW / 2, baseY);
+      g.lineTo(x - topW / 2, baseY - towerH);
+      g.lineTo(x + topW / 2, baseY - towerH);
+      g.lineTo(x + baseW / 2, baseY);
+      g.closePath();
+      g.fill();
+
+      // Conical roof cap
+      g.fillStyle = C.accent;
+      g.beginPath();
+      g.moveTo(x - topW * 0.72, baseY - towerH);
+      g.lineTo(x, baseY - towerH * 1.18);
+      g.lineTo(x + topW * 0.72, baseY - towerH);
+      g.closePath();
+      g.fill();
+
+      // Arched doorway & tower window (glow warm yellow in dark scenes!)
+      g.fillStyle = night > 0.25 ? C.warning : C.sky;
+      g.globalAlpha = plainVis * (night > 0.25 ? 0.85 : 0.5);
+      g.beginPath();
+      g.arc(x, baseY - baseW * 0.28, baseW * 0.16, Math.PI, 0);
+      g.lineTo(x + baseW * 0.16, baseY);
+      g.lineTo(x - baseW * 0.16, baseY);
+      g.closePath();
+      g.fill();
+      if (night > 0.15) {
+        const tw = topW * 0.34;
+        g.fillRect(x - tw / 2, baseY - towerH * 0.62, tw, tw * 1.2);
+      }
+
+      // Rotating 4-blade sails
+      g.globalAlpha = plainVis * (0.48 + night * 0.24);
+      g.translate(x, hubY);
+      g.rotate(rot);
+      g.strokeStyle = night > 0.25 ? C.accent : C.text;
+      g.lineWidth = Math.max(1.3, H * 0.0028);
+      g.fillStyle = C.accent;
+      for (let b = 0; b < 4; b++) {
+        g.save();
+        g.rotate((b * Math.PI) / 2);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(0, -bladeLen);
+        g.stroke();
+        // Sail cloth
+        g.globalAlpha = plainVis * (0.28 + night * 0.22);
+        g.fillRect(1.5, -bladeLen * 0.92, bladeLen * 0.2, bladeLen * 0.66);
+        // Tiny glowing lantern tip on each blade at night
+        if (night > 0.2) {
+          g.globalAlpha = plainVis * night * 0.85;
+          g.fillStyle = C.warning;
+          g.beginPath();
+          g.arc(0, -bladeLen, Math.max(1.5, H * 0.0032), 0, Math.PI * 2);
+          g.fill();
+        }
+        g.restore();
+      }
+      g.globalAlpha = plainVis * (0.65 + night * 0.35);
+      g.fillStyle = C.warning;
+      g.beginPath();
+      g.arc(0, 0, Math.max(2.2, H * 0.006), 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    } else if (h < 0.56) {
+      // --- Cozy House / Cottage (房子 + 烟囱飘烟) ---
+      const houseW = H * (0.074 + h2 * 0.024);
+      const houseH = houseW * 0.66;
+      const roofH = houseW * 0.42;
+
+      g.save();
+      const winS = houseW * 0.22;
+      const winCx = x - houseW * 0.21;
+      const winCy = baseY - houseH * 0.56;
+      if (night > 0.05) {
+        const flicker = 0.88 + Math.sin(S.time * 5.2 + idx * 2.3) * 0.12;
+        drawRadialGlow(g, winCx, winCy, houseW * 1.05, C.warning, plainVis * night * 0.42 * flicker);
+        drawRadialGlow(g, x + houseW * 0.18, baseY - houseH * 0.26, houseW * 0.65, C.warning, plainVis * night * 0.25);
+      }
+
+      g.globalAlpha = plainVis * (0.38 + night * 0.16);
+      // Chimney + animated rising smoke puffs
+      const chimX = x + houseW * 0.22;
+      const chimTop = baseY - houseH - roofH * 0.72;
+      g.fillStyle = C.text;
+      g.fillRect(chimX - houseW * 0.07, chimTop, houseW * 0.14, roofH * 0.55);
+
+      for (let sp = 0; sp < 3; sp++) {
+        const phase = (S.time * 0.45 + sp / 3 + h2) % 1;
+        const sx = chimX + Math.sin(phase * Math.PI * 2 + idx) * houseW * 0.12 - phase * houseW * 0.18;
+        const sy = chimTop - phase * houseH * 0.95;
+        const sr = houseW * (0.06 + phase * 0.1);
+        g.save();
+        g.globalAlpha = plainVis * (1 - phase) * (0.22 + night * 0.1);
+        g.fillStyle = C.text;
+        g.beginPath();
+        g.arc(sx, sy, sr, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+
+      // House wall
+      g.fillStyle = C.text;
+      g.fillRect(x - houseW / 2, baseY - houseH, houseW, houseH);
+
+      // Pitched roof
+      g.fillStyle = C.warning;
+      g.globalAlpha = plainVis * (0.45 + night * 0.22);
+      g.beginPath();
+      g.moveTo(x - houseW * 0.62, baseY - houseH);
+      g.lineTo(x, baseY - houseH - roofH);
+      g.lineTo(x + houseW * 0.62, baseY - houseH);
+      g.closePath();
+      g.fill();
+
+      // Warm lit window + door (bright warm lantern glow at night!)
+      g.fillStyle = night > 0.25 ? C.warning : C.sky;
+      g.globalAlpha = plainVis * (night > 0.25 ? 0.92 : 0.55);
+      g.fillRect(x - houseW * 0.32, baseY - houseH * 0.68, winS, winS);
+      g.fillRect(x + houseW * 0.08, baseY - houseH * 0.52, houseW * 0.2, houseH * 0.52);
+      g.restore();
+    } else if (h < 0.84) {
+      // --- Swaying Plains Trees (摇曳树木) ---
+      const treeCount = h2 > 0.5 ? 2 : 1;
+      for (let ti = 0; ti < treeCount; ti++) {
+        const tx = x + (ti === 0 ? 0 : unit * 0.22);
+        const th = H * (0.048 + ((h2 + ti * 0.27) % 0.4) * 0.05);
+        const sway = Math.sin(S.time * 2.2 + idx * 1.7 + ti) * H * 0.004;
+        g.save();
+        g.globalAlpha = plainVis * 0.36;
+        // Trunk
+        g.fillStyle = C.text;
+        g.fillRect(tx - th * 0.08, baseY - th * 0.52, th * 0.16, th * 0.52);
+        // Fluffy canopy
+        g.fillStyle = C.success;
+        g.beginPath();
+        g.arc(tx + sway, baseY - th * 0.72, th * 0.42, 0, Math.PI * 2);
+        g.arc(tx - th * 0.25 + sway * 0.8, baseY - th * 0.56, th * 0.3, 0, Math.PI * 2);
+        g.arc(tx + th * 0.25 + sway * 0.8, baseY - th * 0.56, th * 0.3, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    } else {
+      // --- Wooden Meadow Fence + Night Lantern Post (木栅栏与夜灯) ---
+      const fw = unit * 0.42;
+      const fh = H * 0.022;
+      g.save();
+      g.globalAlpha = plainVis * (0.3 + night * 0.18);
+      g.strokeStyle = C.text;
+      g.lineWidth = Math.max(1.2, H * 0.0028);
+      for (let p = 0; p < 4; p++) {
+        const px = x - fw / 2 + (fw / 3) * p;
+        g.beginPath();
+        g.moveTo(px, baseY);
+        g.lineTo(px, baseY - fh);
+        g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(x - fw / 2, baseY - fh * 0.72);
+      g.lineTo(x + fw / 2, baseY - fh * 0.72);
+      g.moveTo(x - fw / 2, baseY - fh * 0.35);
+      g.lineTo(x + fw / 2, baseY - fh * 0.35);
+      g.stroke();
+
+      // Glowing roadside lantern post on dark scenes
+      if (night > 0.1) {
+        const lampX = x + fw * 0.56;
+        const lampTop = baseY - fh * 2.1;
+        g.beginPath();
+        g.moveTo(lampX, baseY);
+        g.lineTo(lampX, lampTop);
+        g.stroke();
+        const pulse = 0.85 + Math.sin(S.time * 4.0 + idx) * 0.15;
+        drawRadialGlow(g, lampX, lampTop, fh * 2.4, C.warning, plainVis * night * 0.45 * pulse);
+        g.globalAlpha = plainVis * night * 0.95;
+        g.fillStyle = C.warning;
+        g.beginPath();
+        g.arc(lampX, lampTop, Math.max(2, H * 0.0042), 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    }
+
+    // Floating warm fireflies above the meadow at night
+    if (night > 0.2) {
+      const fx = x + (h2 - 0.5) * unit * 0.7;
+      const fy = baseY - H * (0.025 + h * 0.065) + Math.sin(S.time * 2.6 + idx * 1.9) * H * 0.012;
+      const glow = 0.45 + 0.55 * Math.sin(S.time * 4.5 + idx * 3.1);
+      drawRadialGlow(g, fx, fy, H * 0.022, C.warning, plainVis * night * 0.35 * glow);
+      g.save();
+      g.globalAlpha = plainVis * night * 0.85 * glow;
+      g.fillStyle = C.warning;
+      g.beginPath();
+      g.arc(fx, fy, Math.max(1.3, H * 0.0026), 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    // Swaying grass tufts along every tile
+    g.save();
+    g.globalAlpha = plainVis * 0.42;
+    g.strokeStyle = C.success;
+    g.lineWidth = Math.max(1.2, H * 0.0024);
+    g.lineCap = 'round';
+    for (let gi = 0; gi < 3; gi++) {
+      const gx = x + (gi - 1) * (unit * 0.31) + h2 * unit * 0.1;
+      const ghBlade = H * (0.012 + ((gi + h) % 0.5) * 0.012);
+      const bend = Math.sin(S.time * 3.4 + idx * 2.1 + gi * 1.4) * ghBlade * 0.45;
+      g.beginPath();
+      g.moveTo(gx, baseY);
+      g.quadraticCurveTo(gx + bend * 0.5, baseY - ghBlade * 0.6, gx + bend, baseY - ghBlade);
+      g.moveTo(gx + 3, baseY);
+      g.quadraticCurveTo(
+        gx + 3 + bend * 0.6,
+        baseY - ghBlade * 0.5,
+        gx + 4 + bend * 1.1,
+        baseY - ghBlade * 0.8,
+      );
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  g.restore();
+}
+
+/**
+ * High-altitude animated foreground clouds & wind wisps that drift in front
+ * of the bird with fast parallax when flying high. Kept translucent and
+ * edge-biased so gameplay readability stays crystal clear.
+ */
+function drawForegroundClouds(
+  g: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  S: SimulationState,
+  C: ThemeColors,
+): void {
+  const cloudVis = Math.max(0, Math.min(1, (S.altitudeRatio - 0.35) / 0.55));
+  if (cloudVis <= 0.01) return;
+
+  const spanW = W + H * 1.2;
+  const padX = H * 0.6;
+  const speedScale = S.mode === 'play' ? 1.0 : 0.35;
+  const night = skyNightFactor(C.sky);
+  // On dark themes (midnight/cyber), C.sky is dark; use luminous cloud fill + accent rim instead!
+  const cloudFill = night > 0.35 ? C.text : C.sky;
+  const cloudRim = night > 0.35 ? C.accent : C.onAccent;
+
+  g.save();
+  // 8 animated foreground cloud clusters at varying parallax depths
+  for (let i = 0; i < 8; i++) {
+    const seed = i * 1.6180339;
+    const isTop = i % 2 === 0;
+    const layerSpeed = H * (0.24 + (i % 3) * 0.09) * speedScale;
+    const rawX = (i * 0.145 * spanW - S.time * layerSpeed) % spanW;
+    const x = (rawX < 0 ? rawX + spanW : rawX) - padX;
+    // Keep foreground clouds mostly along upper/lower thirds so center sightline stays clear
+    const baseBandY = isTop
+      ? H * (0.06 + ((seed * 3.7) % 0.18))
+      : H * (0.76 + ((seed * 2.9) % 0.15));
+    const bob = Math.sin(S.time * (1.2 + (i % 3) * 0.35) + seed * 5) * H * 0.016;
+    const y = baseBandY + bob;
+    const pulse = 1 + Math.sin(S.time * 1.9 + seed * 4) * 0.045;
+    const r = H * (0.055 + (i % 3) * 0.024) * pulse;
+
+    g.save();
+    g.globalAlpha = cloudVis * (night > 0.35 ? 0.14 + (i % 3) * 0.04 : 0.24 + (i % 3) * 0.06);
+    g.fillStyle = cloudFill;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.arc(x + r * 0.95, y + r * 0.14, r * 0.78, 0, Math.PI * 2);
+    g.arc(x - r * 0.92, y + r * 0.18, r * 0.72, 0, Math.PI * 2);
+    g.arc(x + r * 0.22, y - r * 0.38, r * 0.66, 0, Math.PI * 2);
+    g.fill();
+
+    // Subtle rim highlight (moonlit/neon edge at night)
+    g.globalAlpha = cloudVis * (night > 0.35 ? 0.24 : 0.14);
+    g.strokeStyle = cloudRim;
+    g.lineWidth = Math.max(1.5, r * 0.06);
+    g.stroke();
+    g.restore();
+  }
+
+  // Delicate mid-air wispy cloud ribbons streaking across at high altitude
+  if (cloudVis > 0.35) {
+    const wispVis = (cloudVis - 0.35) / 0.65;
+    g.strokeStyle = night > 0.35 ? C.accent : C.sky;
+    g.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const wSpeed = H * (0.42 + i * 0.08) * speedScale;
+      const rawX = (i * 0.23 * spanW - S.time * wSpeed) % spanW;
+      const x = (rawX < 0 ? rawX + spanW : rawX) - padX;
+      const y = H * (0.22 + i * 0.14) + Math.sin(S.time * 2.4 + i * 2.1) * H * 0.012;
+      const len = H * (0.14 + (i % 3) * 0.06);
+      g.globalAlpha = wispVis * (night > 0.35 ? 0.26 : 0.22);
+      g.lineWidth = Math.max(2, H * 0.008);
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + len * 0.5, y - H * 0.012, x + len, y);
+      g.stroke();
+    }
+  }
+  g.restore();
 }
 
 function drawPipes(
@@ -383,9 +833,11 @@ function drawClicks(
   H: number,
   S: SimulationState,
   C: ThemeColors,
+  screenSpace: boolean,
 ): void {
   const base = H * R_H;
   for (const ck of S.clicks) {
+    if (Boolean(ck.screenSpace) !== screenSpace) continue;
     const k = 1 - ck.life / ck.max;
     g.save();
     g.globalAlpha = (1 - k) * 0.85;
@@ -937,6 +1389,7 @@ export function drawGameFrame(
   drawSpeedLines(g, S, C);
   drawClouds(g, H, S, C);
   drawHills(g, W, H, S, C);
+  drawPlainsScenery(g, W, H, S, C);
 
   if (S.mode !== 'ready' && S.level) {
     drawPipes(g, W, H, S, C, cam.zoom);
@@ -944,7 +1397,7 @@ export function drawGameFrame(
     drawTrail(g, H, S, C);
     drawParts(g, S, C);
     drawShockwaves(g, S, C);
-    drawClicks(g, H, S, C);
+    drawClicks(g, H, S, C, false);
     drawBird(g, W, H, S, C, cam.chromaPx);
     drawOrbiter(g, W, H, S, C);
     drawPathGuide(g, W, H, S, C, cam.zoom);
@@ -954,10 +1407,16 @@ export function drawGameFrame(
     drawTrail(g, H, S, C);
     drawParts(g, S, C);
     drawShockwaves(g, S, C);
-    drawClicks(g, H, S, C);
+    drawClicks(g, H, S, C, false);
     drawBird(g, W, H, S, C, cam.chromaPx);
   }
   g.restore();
+
+  // High-altitude animated foreground clouds (screen-space depth layer in front of bird)
+  drawForegroundClouds(g, W, H, S, C);
+
+  // Screen-space pointer/touch click ripples (exact tap pixel regardless of camera zoom/tilt)
+  drawClicks(g, H, S, C, true);
 
   // Screen-space flash & rhythmic vignette
   drawScreenOverlayFX(g, W, H, S, C);

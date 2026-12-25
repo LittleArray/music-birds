@@ -167,12 +167,32 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 
 ---
 
-## 使用 Demucs 自动提取低频鼓点制谱
+## 自动制谱脚本
 
-仓库内置了 [scripts/generate-beatmap.py](../scripts/generate-beatmap.py)，可直接用 Demucs (`htdemucs`) 分离鼓轨并提取 30–150Hz 低频底鼓生成谱面：
+### 清晰拍点模式（推荐）
+
+[scripts/generate-beatmap.py](../scripts/generate-beatmap.py) 会跟踪全曲节拍网格，并在 200–8000Hz 中高频段按局部能量基线筛选明显、未被其他声音掩盖的起音，再用最小间隔控制难度。默认相邻拍点至少间隔 `0.75s`，内部空白最长 `1.5s`，拍点会吸附到 30ms 内的起音峰值：
 
 ```bash
 python3 scripts/generate-beatmap.py \
+  path/to/song.flac \
+  src/game/beatmaps/my-song.ts \
+  --title "曲目名称" \
+  --audio-url "/audio/my-song.mp3" \
+  --export-name MY_SONG_BEATMAP
+```
+
+- 适合大多数歌曲，尤其是底鼓不突出、或底鼓会被其他声音盖住的歌。
+- 用 `--min-gap` / `--max-gap` 可进一步调难度；`--first-beat` 控制第一拍时间。
+- 如果自动速度锁到了高倍细分（例如 92 BPM 的歌被识别成 123 BPM），加 `--bpm-hint 92` 提供初始速度；实际拍点仍跟随音频。
+- 依赖：`ffmpeg`，以及 Python 包 `numpy`、`scipy`、`librosa`、`soundfile`。
+
+### 低频鼓点模式（旧版）
+
+[scripts/generate-kick-beatmap.py](../scripts/generate-kick-beatmap.py) 使用 Demucs (`htdemucs`) 分离鼓轨并提取 30–150Hz 低频底鼓。适合底鼓本身非常清晰、且希望完全贴合鼓点的歌曲（例如内置《空耳 - ナナツカゼ》）：
+
+```bash
+python3 scripts/generate-kick-beatmap.py \
   path/to/song.mp3 \
   src/game/beatmaps/my-song.ts \
   --title "曲目名称" \

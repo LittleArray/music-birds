@@ -1,4 +1,7 @@
 import { NANATSUKAZE_BEATMAP } from './beatmaps/nanatsukaze';
+import { HENCEFORTH_BEATMAP } from './beatmaps/henceforth';
+import { M3_LES_APOLLO_BEATMAP } from './beatmaps/m3-les-apollo';
+import { TIWATE_FOLK_BEATMAP } from './beatmaps/tiwate-folk';
 import { DEFAULT_BEATMAP, VALID_HIT_SOUND_IDS } from './constants';
 import { VALID_THEME_IDS } from './themes';
 import type {
@@ -42,6 +45,21 @@ export interface PresetBeatmapEntry {
 }
 
 export const PRESET_BEATMAPS: PresetBeatmapEntry[] = [
+  {
+    id: 'henceforth',
+    label: 'Henceforth (feat. IA) - Orangestar（相位锁定节拍）',
+    beatmap: HENCEFORTH_BEATMAP,
+  },
+  {
+    id: 'm3-les-apollo',
+    label: 'M3 - Les Apollo（相位锁定节拍）',
+    beatmap: M3_LES_APOLLO_BEATMAP,
+  },
+  {
+    id: 'tiwate-folk',
+    label: '提瓦特民谣（相位锁定节拍）',
+    beatmap: TIWATE_FOLK_BEATMAP,
+  },
   {
     id: 'nanatsukaze',
     label: '空耳 - ナナツカゼ（Demucs 低频鼓点）',

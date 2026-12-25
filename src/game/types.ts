@@ -107,14 +107,16 @@ export interface JudgeStats {
 
 export interface ResultSummary {
   won: boolean;
+  score: number;
   progress: number;
   accuracy: number;
-  rank: 'P' | 'S' | 'A' | 'B' | 'C' | 'D' | 'TAS';
+  rank: 'P' | 'S' | 'A' | 'B' | 'C' | 'D' | 'TAS' | 'AUTO';
   stats: JudgeStats;
   maxCombo: number;
   checkpointUses: number;
   speed: number;
   assisted: boolean;
+  autoPlay: boolean;
   autoHits: number;
   newRecord: boolean;
   avgOffsetMs: number | null;
@@ -147,6 +149,8 @@ export interface LevelData {
   checkpoints: number[];
   yStart: number;
   vyStart: number;
+  baseY: number;
+  peakY: number;
   endT: number;
   N: number;
   ratio: number;
@@ -187,6 +191,7 @@ export interface ClickRipple {
   y: number;
   life: number;
   max: number;
+  screenSpace?: boolean;
 }
 
 export interface ThemeColors {
@@ -218,6 +223,7 @@ export interface SimulationState {
   score: number;
   golden: boolean;
   assist: boolean;
+  autoPlay: boolean;
   offsetMs: number;
   song: number;
   acc: number;
@@ -233,17 +239,21 @@ export interface SimulationState {
   clouds: Cloud[];
   bird: BirdState;
   camY: number;
+  altitudeM: number;
+  altitudeRatio: number;
   level: LevelData | null;
   camera: CameraState;
   fx: EffectsState;
   judgeMode: JudgeMode;
   speed: number;
   beatResults: (HitJudgment | null)[];
+  beatScores: number[];
   stats: JudgeStats;
   tooEarlyStreak: number;
   snapOffset: number;
   lastCheckpoint: number;
   checkpointUses: number;
   usedAssist: boolean;
+  usedAuto: boolean;
   autoHits: number;
 }

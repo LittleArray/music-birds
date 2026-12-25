@@ -16,6 +16,7 @@ defineProps<{
   sfxVolume: number;
   hitSound: HitSoundPreference;
   assist: boolean;
+  autoPlay: boolean;
   offsetMs: number;
   judgeMode: JudgeMode;
   speed: number;
@@ -40,6 +41,7 @@ const emit = defineEmits<{
   setHitSound: [pref: HitSoundPreference];
   previewSfx: [];
   toggleTas: [];
+  toggleAutoPlay: [];
   adjustOffset: [delta: number];
   setOffset: [value: number];
   resetOffset: [];
@@ -127,7 +129,6 @@ defineExpose({
     role="dialog"
     aria-modal="true"
     aria-label="游戏设置与乐谱管理"
-    @click.self="emit('close')"
   >
     <div class="settings-sheet">
       <header class="settings-header">
@@ -353,7 +354,7 @@ defineExpose({
           <div class="switch-row">
             <div>
               <div class="switch-label">TAS 纠错模式</div>
-              <div class="switch-desc">自动补漏拍，适合预览整曲轨迹与练习</div>
+              <div class="switch-desc">手动游玩，仅在漏拍时自动兜底（补拍不计分，与无 TAS 得分可比）</div>
             </div>
             <button
               type="button"
@@ -363,6 +364,22 @@ defineExpose({
               @click="emit('toggleTas')"
             >
               {{ assist ? '开' : '关' }}
+            </button>
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">AUTO 自动演示</div>
+              <div class="switch-desc">全自动 0ms 精准敲击，适合欣赏运镜与听谱（不计入成绩）</div>
+            </div>
+            <button
+              type="button"
+              class="pill-toggle"
+              :class="{ on: autoPlay }"
+              :aria-pressed="autoPlay"
+              @click="emit('toggleAutoPlay')"
+            >
+              {{ autoPlay ? '开' : '关' }}
             </button>
           </div>
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { GREAT_WINDOW, HIT_WINDOW, PERFECT_WINDOW } from '../game/constants';
 
 const props = defineProps<{
   visible: boolean;
@@ -12,7 +13,63 @@ const props = defineProps<{
   songSec: number;
   totalSec: number;
   speed: number;
+  recentDeltas: number[];
 }>();
+
+const MAX_MS = HIT_WINDOW * 1000;
+const PERFECT_PCT = (PERFECT_WINDOW / HIT_WINDOW) * 100;
+const GREAT_PCT = (GREAT_WINDOW / HIT_WINDOW) * 100;
+
+function deltaToPct(ms: number): number {
+  const clamped = Math.max(-MAX_MS, Math.min(MAX_MS, ms));
+  return 50 + (clamped / MAX_MS) * 50;
+}
+
+function deltaTone(ms: number): 'perfect' | 'great' | 'edge' {
+  const abs = Math.abs(ms);
+  if (abs <= PERFECT_WINDOW * 1000) return 'perfect';
+  if (abs <= GREAT_WINDOW * 1000) return 'great';
+  return 'edge';
+}
+
+const recentTicks = computed(() => {
+  const list = props.recentDeltas;
+  const n = list.length;
+  return list.map((ms, idx) => ({
+    ms,
+    pct: deltaToPct(ms),
+    tone: deltaTone(ms),
+    opacity: 0.25 + 0.75 * ((idx + 1) / Math.max(1, n)),
+    isLatest: idx === n - 1,
+  }));
+});
+
+const avgDeltaMs = computed(() => {
+  const list = props.recentDeltas;
+  if (!list.length) return null;
+  const sum = list.reduce((a, b) => a + b, 0);
+  return Math.round(sum / list.length);
+});
+
+const avgPct = computed(() => (avgDeltaMs.value === null ? 50 : deltaToPct(avgDeltaMs.value)));
+
+const timingReadout = computed(() => {
+  const avg = avgDeltaMs.value;
+  if (avg === null) return null;
+  if (Math.abs(avg) <= 8) {
+    return { text: `精准 (${avg > 0 ? '+' : ''}${avg} ms)`, tone: 'perfect' };
+  }
+  if (avg < 0) {
+    return {
+      text: `偏早 ${Math.abs(avg)} ms · 偏移可往 − 调`,
+      tone: Math.abs(avg) <= 35 ? 'great' : 'edge',
+    };
+  }
+  return {
+    text: `偏晚 +${avg} ms · 偏移可往 + 调`,
+    tone: Math.abs(avg) <= 35 ? 'great' : 'edge',
+  };
+});
 
 function formatMinSec(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -36,7 +93,7 @@ const timeLabel = computed(() =>
     <div class="score-wrap">
       <div v-if="title" class="track-title" :title="title">{{ title }}</div>
       <div :key="score" class="score" :class="{ pop: score > 0 }">{{ score }}</div>
-      <div class="besthud">已过管道 · 最高 {{ best }}</div>
+      <div class="besthud">得分 / 10000 · 最高 {{ best }}</div>
       <div class="meta-line">
         <span>{{ timeLabel }}</span>
         <span>·</span>
@@ -46,6 +103,40 @@ const timeLabel = computed(() =>
         <span v-if="speed !== 1" class="speed-badge">×{{ speed }}</span>
       </div>
       <div v-if="combo >= 2" :key="combo" class="combo">{{ combo }} COMBO</div>
+    </div>
+
+    <!-- 实时早晚判定条（一眼看出偏早还是偏晚） -->
+    <div v-if="recentDeltas.length > 0" class="timing-meter" aria-hidden="true">
+      <div class="meter-labels">
+        <span>早 Early</span>
+        <span v-if="timingReadout" class="meter-readout" :class="timingReadout.tone">
+          {{ timingReadout.text }}
+        </span>
+        <span>晚 Late</span>
+      </div>
+      <div class="meter-bar">
+        <div
+          class="meter-zone great"
+          :style="{ left: `${50 - GREAT_PCT / 2}%`, width: `${GREAT_PCT}%` }"
+        />
+        <div
+          class="meter-zone perfect"
+          :style="{ left: `${50 - PERFECT_PCT / 2}%`, width: `${PERFECT_PCT}%` }"
+        />
+        <div class="meter-center" />
+        <div
+          v-for="(tick, idx) in recentTicks"
+          :key="idx"
+          class="meter-tick"
+          :class="[tick.tone, { latest: tick.isLatest }]"
+          :style="{ left: `${tick.pct}%`, opacity: tick.opacity }"
+        />
+        <div
+          v-if="avgDeltaMs !== null"
+          class="meter-avg"
+          :style="{ left: `${avgPct}%` }"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -169,5 +260,118 @@ const timeLabel = computed(() =>
   100% {
     transform: scale(1) translateY(0);
   }
+}
+
+.timing-meter {
+  position: absolute;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  transform: translateX(-50%);
+  width: min(76vw, 270px);
+  padding: 6px 10px 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dsh-surface, #fff) 78%, transparent);
+  backdrop-filter: blur(4px);
+  border: 1px solid color-mix(in srgb, var(--dsh-border, #e5e5e5) 75%, transparent);
+}
+
+.meter-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+  font: 700 10px / 1.2 var(--dsh-mono, ui-monospace, monospace);
+  color: var(--dsh-text-3, #888);
+}
+
+.meter-readout {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.meter-readout.perfect {
+  color: var(--dsh-success, #2f9e5f);
+}
+
+.meter-readout.great {
+  color: var(--dsh-warning, #e59a24);
+}
+
+.meter-readout.edge {
+  color: var(--dsh-danger, #d64545);
+}
+
+.meter-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-danger, #d64545) 18%, transparent);
+  overflow: visible;
+}
+
+.meter-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+}
+
+.meter-zone.great {
+  background: color-mix(in srgb, var(--dsh-warning, #e59a24) 24%, transparent);
+}
+
+.meter-zone.perfect {
+  background: color-mix(in srgb, var(--dsh-success, #2f9e5f) 32%, transparent);
+}
+
+.meter-center {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--dsh-text, #111) 55%, transparent);
+  border-radius: 1px;
+}
+
+.meter-tick {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+}
+
+.meter-tick.perfect {
+  background: var(--dsh-success, #2f9e5f);
+}
+
+.meter-tick.great {
+  background: var(--dsh-warning, #e59a24);
+}
+
+.meter-tick.edge {
+  background: var(--dsh-danger, #d64545);
+}
+
+.meter-tick.latest {
+  top: -2px;
+  bottom: -2px;
+  width: 3px;
+}
+
+.meter-avg {
+  position: absolute;
+  top: -6px;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--dsh-text, #111);
+  transition: left 0.12s ease-out;
 }
 </style>

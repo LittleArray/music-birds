@@ -159,6 +159,8 @@ export function buildLevel(
   let t = 0;
   let ti = 0;
 
+  let minPathY = yStart;
+  let maxPathY = yStart;
   while (t < endT - 1e-12) {
     while (ti < N && taps[ti] <= t + 1e-12) {
       vy = flap;
@@ -167,8 +169,13 @@ export function buildLevel(
     vy = Math.min(vy + gravity * STEP, MAXFALL);
     y += vy * STEP;
     t += STEP;
+    if (y < minPathY) minPathY = y;
+    if (y > maxPathY) maxPathY = y;
     path.push({ t, y });
   }
+  // 下限海拔严格为 0（baseY = 轨迹最低点 maxPathY），上限为轨迹最高点 peakY = minPathY
+  const baseY = maxPathY;
+  const peakY = minPathY < maxPathY - 1e-4 ? minPathY : maxPathY - 0.5;
 
   const beats: BeatPoint[] = taps.map((tapT, i) => ({
     t: tapT,
@@ -224,6 +231,8 @@ export function buildLevel(
     pipes: makePipes(path, taps, N),
     yStart,
     vyStart,
+    baseY,
+    peakY,
     endT,
     N,
     ratio,

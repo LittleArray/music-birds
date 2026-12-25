@@ -20,6 +20,7 @@ import {
   HIT_WINDOW,
   HR_H,
   MAXFALL,
+  MAX_SCORE,
   OFFSET_MAX_MS,
   OFFSET_MIN_MS,
   OVERLOAD_LIMIT,
@@ -46,6 +47,7 @@ import {
   updateEffects,
 } from '../game/effects';
 import {
+  ACC_WEIGHTS,
   accuracyPercent,
   averageOffsetMs,
   classifyHit,
@@ -100,7 +102,7 @@ export function useFlyingBirds(
   const mode = ref<GameMode>('ready');
   const score = ref(0);
   const combo = ref(0);
-  const best = ref(Math.max(0, parseInt(storage.get('bestPipes', '0'), 10) || 0));
+  const best = ref(Math.max(0, parseInt(storage.get('bestScore', '0'), 10) || 0));
   const muted = ref(storage.get('mute', '0') === '1');
   const readStoredVolume = (key: string, fallback: number): number => {
     const raw = storage.get(key, '');
@@ -117,6 +119,7 @@ export function useFlyingBirds(
       : 'auto',
   );
   const assist = ref(storage.get('tas', '0') === '1');
+  const autoPlay = ref(!assist.value && storage.get('autoPlay', '0') === '1');
   const readInitialOffset = (): number => {
     const saved = storage.get('offsetMs', '');
     if (saved !== '') {
@@ -139,6 +142,7 @@ export function useFlyingBirds(
   const progress = ref(0);
   const songSec = ref(0);
   const totalSec = ref(0);
+  const recentHitDeltas = ref<number[]>([]);
   const won = ref(false);
   const lastCheckpointRef = ref(-1);
   const results = ref<ResultSummary | null>(null);
@@ -202,6 +206,8 @@ export function useFlyingBirds(
     tip: '',
     buttonText: '开始游戏',
   });
+  const overlayLockSec = ref(0);
+  let overlayLockTimer = 0;
 
   const bestHud = computed(() => Math.max(best.value, score.value));
   const hudVisible = computed(
@@ -229,7 +235,6 @@ export function useFlyingBirds(
   let bloomTimer = 0;
   let reducedMotion = false;
   let resumeBgmStarted = false;
-  let overAt = 0;
 
   const sim: SimulationState = {
     mode: 'ready',
@@ -237,6 +242,7 @@ export function useFlyingBirds(
     score: 0,
     golden: false,
     assist: assist.value,
+    autoPlay: autoPlay.value,
     offsetMs: offsetMs.value,
     song: 0,
     acc: 0,
@@ -252,18 +258,22 @@ export function useFlyingBirds(
     clouds: [],
     bird: { x: 0, y: 0.45, vy: 0, rot: 0, wing: 0 },
     camY: 0,
+    altitudeM: 0,
+    altitudeRatio: 0.5,
     level: null,
     camera: createCameraState(),
     fx: createEffectsState(),
     judgeMode: judgeMode.value,
     speed: speed.value,
     beatResults: [],
+    beatScores: [],
     stats: createJudgeStats(),
     tooEarlyStreak: 0,
     snapOffset: 0,
     lastCheckpoint: -1,
     checkpointUses: 0,
     usedAssist: assist.value,
+    usedAuto: autoPlay.value,
     autoHits: 0,
   };
 
@@ -272,16 +282,40 @@ export function useFlyingBirds(
     mode.value = next;
   }
 
-  function showOverlay(title: string, tip: string, buttonText: string): void {
+  function clearOverlayLock(): void {
+    window.clearInterval(overlayLockTimer);
+    overlayLockTimer = 0;
+    overlayLockSec.value = 0;
+  }
+
+  function startOverlayLock(seconds = 3): void {
+    clearOverlayLock();
+    overlayLockSec.value = seconds;
+    overlayLockTimer = window.setInterval(() => {
+      if (overlayLockSec.value <= 1) {
+        clearOverlayLock();
+      } else {
+        overlayLockSec.value -= 1;
+      }
+    }, 1000);
+  }
+
+  function showOverlay(title: string, tip: string, buttonText: string, lockSeconds = 0): void {
     overlay.title = title;
     overlay.tip = tip;
     overlay.buttonText = buttonText;
     overlay.visible = true;
     countdownVisible.value = false;
+    if (lockSeconds > 0) {
+      startOverlayLock(lockSeconds);
+    } else {
+      clearOverlayLock();
+    }
   }
 
   function hideOverlay(): void {
     overlay.visible = false;
+    clearOverlayLock();
   }
 
   function showToast(text: string): void {
@@ -336,7 +370,7 @@ export function useFlyingBirds(
   }
 
   function saveTrackRecord(prog: number, acc: number, didWin: boolean): boolean {
-    if (sim.usedAssist || sim.assist) return false;
+    if (sim.usedAuto || sim.autoPlay || sim.usedAssist || sim.assist) return false;
     const old = trackRecord.value;
     const nextRec: TrackRecord = {
       progress: Math.max(old?.progress ?? 0, prog),
@@ -399,6 +433,7 @@ export function useFlyingBirds(
     sim.nextEvent = 0;
     sim.score = 0;
     sim.beatResults = sim.level ? Array(sim.level.N).fill(null) : [];
+    sim.beatScores = sim.level ? Array(sim.level.N).fill(0) : [];
     sim.stats = createJudgeStats();
     sim.tooEarlyStreak = 0;
     sim.snapOffset = 0;
@@ -410,6 +445,7 @@ export function useFlyingBirds(
     accuracy.value = 100;
     progress.value = 0;
     songSec.value = 0;
+    recentHitDeltas.value = [];
     totalSec.value = sim.level ? Math.max(0, Math.round(sim.level.endT)) : 0;
     results.value = null;
     loadTrackRecord();
@@ -434,6 +470,7 @@ export function useFlyingBirds(
     sim.bird.vy = 0;
     sim.bird.rot = 0;
     sim.camY = 0;
+    updateAltitude(1);
     showOverlay('Flying Birds', readyTip(), '开始游戏');
     draw();
   }
@@ -566,6 +603,25 @@ export function useFlyingBirds(
   }
 
   // ---------- simulation helpers ----------
+  function updateAltitude(dt: number): void {
+    const lv = sim.level;
+    let targetRatio: number;
+    let targetM: number;
+    if (lv) {
+      const span = Math.max(0.2, lv.baseY - lv.peakY);
+      // 准备界面处于乐谱上下限正中（0.5）；游玩中按小鸟高度映射，下限 baseY 对应海拔 0
+      const currentY = sim.mode === 'ready' ? (lv.baseY + lv.peakY) * 0.5 : sim.bird.y;
+      targetRatio = clamp((lv.baseY - currentY) / span, 0, 1);
+      targetM = Math.max(0, (lv.baseY - currentY) * 160);
+    } else {
+      targetRatio = 0.5;
+      targetM = 0;
+    }
+    const smooth = dt >= 0.5 ? 1 : 1 - Math.exp(-Math.max(0.001, dt) * 6.0);
+    sim.altitudeM += (targetM - sim.altitudeM) * smooth;
+    sim.altitudeRatio += (targetRatio - sim.altitudeRatio) * smooth;
+  }
+
   function updateClouds(dt: number, factor: number): void {
     for (const cl of sim.clouds) {
       cl.x -= cl.v * dt * factor;
@@ -599,22 +655,55 @@ export function useFlyingBirds(
 
   function addClick(origin: { x: number; y: number } | null): void {
     const b = sim.bird;
-    const x = origin && Number.isFinite(origin.x) ? origin.x : b.x;
-    const y = origin && Number.isFinite(origin.y) ? origin.y : (b.y - sim.camY) * height;
+    const isScreen = Boolean(origin && Number.isFinite(origin.x) && Number.isFinite(origin.y));
+    const x = isScreen ? origin!.x : b.x;
+    const y = isScreen ? origin!.y : (b.y - sim.camY) * height;
     sim.clicks.push({
-      x: clamp(x, 0, width),
-      y: clamp(y, 0, height),
+      x: isScreen ? clamp(x, 0, width) : x,
+      y: isScreen ? clamp(y, 0, height) : y,
       life: 0.34,
       max: 0.34,
+      screenSpace: isScreen,
     });
     if (sim.clicks.length > 10) sim.clicks.shift();
     pulseBloom();
   }
 
+  function computeCurrentScore(): number {
+    const lv = sim.level;
+    if (!lv || lv.N <= 0) return 0;
+    let sum = 0;
+    for (let i = 0; i < sim.beatScores.length; i++) {
+      sum += sim.beatScores[i];
+    }
+    const effective = Math.max(0, sum - sim.stats.tooEarly * 0.25);
+    return Math.min(MAX_SCORE, Math.round((effective / lv.N) * MAX_SCORE));
+  }
+
+  function refreshScoreAndGolden(): void {
+    const next = computeCurrentScore();
+    sim.score = next;
+    score.value = next;
+    if (!sim.golden && sim.score >= GOLDEN_SCORE_THRESHOLD) {
+      sim.golden = true;
+      showToast('彩蛋解锁 · 黄金小鸟');
+      sim.fx.birdFreezeTimer = 0.055;
+      sim.fx.impactFlashTimer = 0.12;
+      const birdXPx = width * BIRD_X_W;
+      const birdScreenY = (sim.bird.y - sim.camY) * height;
+      spawnCelebrationBurst(sim.fx, birdXPx, birdScreenY, height * R_H);
+      punchZoom(sim.camera, 0.55);
+      addTrauma(sim.camera, 0.36);
+      triggerChroma(sim.camera, 0.72);
+      triggerFlash(sim.camera, 0.5, 'warning');
+      spawnFloatingText(sim.fx, 'GOLDEN!', birdXPx, birdScreenY - height * R_H * 2.5, 'warning', 1.3);
+    }
+  }
+
   function updateBestRecord(): boolean {
     if (sim.score > best.value) {
       best.value = sim.score;
-      storage.set('bestPipes', best.value);
+      storage.set('bestScore', best.value);
       return true;
     }
     return false;
@@ -684,25 +773,29 @@ export function useFlyingBirds(
     const prog = didWin ? 100 : Math.round((sim.nextBeat / Math.max(1, total)) * 100);
     const acc = accuracyPercent(sim.stats);
     const assisted = sim.usedAssist || sim.assist;
+    const isAutoRun = sim.usedAuto || sim.autoPlay;
     const allPerfect =
       !assisted &&
+      !isAutoRun &&
       didWin &&
       sim.stats.perfect === total &&
       sim.stats.tooEarly === 0 &&
       sim.stats.miss === 0;
-    const newRecord = assisted ? false : saveTrackRecord(prog, acc, didWin);
+    const newRecord = assisted || isAutoRun ? false : saveTrackRecord(prog, acc, didWin);
     const avgOffsetMs =
-      !assisted && sim.stats.deltaCount >= 8 ? averageOffsetMs(sim.stats) : null;
+      !isAutoRun && sim.stats.deltaCount >= 8 ? averageOffsetMs(sim.stats) : null;
     const summary: ResultSummary = {
       won: didWin,
+      score: sim.score,
       progress: prog,
       accuracy: acc,
-      rank: assisted ? 'TAS' : rankFor(acc, didWin, allPerfect),
+      rank: isAutoRun ? 'AUTO' : assisted ? 'TAS' : rankFor(acc, didWin, allPerfect),
       stats: { ...sim.stats },
       maxCombo: sim.fx.maxCombo,
       checkpointUses: sim.checkpointUses,
       speed: sim.speed,
       assisted,
+      autoPlay: isAutoRun,
       autoHits: sim.autoHits,
       newRecord,
       avgOffsetMs,
@@ -715,13 +808,13 @@ export function useFlyingBirds(
 
   function win(): void {
     if (sim.mode !== 'play' || !sim.level) return;
-    overAt = performance.now();
     sim.won = true;
     won.value = true;
     setMode('over');
     sim.acc = 0;
     sound.stopBgm();
-    const pipeRecord = sim.usedAssist || sim.assist ? false : updateBestRecord();
+    const isAutoRun = sim.usedAuto || sim.autoPlay;
+    const scoreRecord = isAutoRun ? false : updateBestRecord();
     const summary = finalizeSummary(true);
     sound.play('egg');
 
@@ -733,22 +826,23 @@ export function useFlyingBirds(
     triggerChroma(sim.camera, 0.6);
     addTrauma(sim.camera, 0.35);
 
-    const winTip = summary.assisted
-      ? `TAS 辅助模式通关 · 自动补拍 ${summary.autoHits} / ${sim.level.N} 拍 · 不计入正式成绩`
-      : `整首 ${sim.level.N} 拍全部对上 · 本局 ${sim.score} 管 · 最高连击 ${sim.fx.maxCombo}${summary.newRecord || pipeRecord ? ' · 新纪录' : ''}`;
+    const winTip = summary.autoPlay
+      ? `AUTO 自动演示完成 · 共 ${sim.level.N} 拍（不计入最高分与记录）`
+      : summary.assisted
+        ? `TAS 辅助通关 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 自动补拍 ${summary.autoHits} 拍不计分${scoreRecord ? ' · 新高分' : ''}`
+        : `整首 ${sim.level.N} 拍全部对上 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 最高连击 ${sim.fx.maxCombo}${summary.newRecord || scoreRecord ? ' · 新纪录' : ''}`;
 
-    showOverlay(summary.assisted ? '演练完成' : '全曲通过', winTip, '再来一局');
+    showOverlay(summary.autoPlay ? '自动演示完成' : summary.assisted ? '演练完成' : '全曲通过', winTip, '再来一局', 3);
   }
 
   function die(reason: DeathReason): void {
     if (sim.mode !== 'play') return;
-    overAt = performance.now();
     sim.won = false;
     won.value = false;
     setMode('over');
     sim.shake = 1;
     sound.stopBgm();
-    const pipeRecord = sim.usedAssist || sim.assist ? false : updateBestRecord();
+    const scoreRecord = updateBestRecord();
     const summary = finalizeSummary(false);
     sound.play('hit');
 
@@ -775,27 +869,37 @@ export function useFlyingBirds(
 
     showOverlay(
       '游戏结束',
-      `本局 ${sim.score} 管 · ${why}${summary.newRecord || pipeRecord ? ' · 新纪录' : ''}`,
+      `本局 ${sim.score} / ${MAX_SCORE} 分 · ${why}${summary.newRecord || scoreRecord ? ' · 新纪录' : ''}`,
       checkpointLabel.value ?? '再来一局',
+      3,
     );
   }
 
-  function hitBeat(i: number, deltaSec = 0, isAuto = false): void {
+  function hitBeat(i: number, deltaSec = 0, isAuto = false, breakCombo = false): void {
     if (sim.mode !== 'play' || !sim.level) return;
     const lv = sim.level;
     if (i !== sim.nextBeat || i >= lv.beats.length) return;
     const beat = lv.beats[i];
+    beginFlap();
     const judgment = classifyHit(deltaSec);
     if (isAuto) {
       sim.autoHits += 1;
+      // TAS 自动补拍不计分，保证开启与关闭 TAS 的得分完全可比
+      sim.beatScores[i] = 0;
     } else {
       recordJudgment(sim.stats, judgment);
-      if (!sim.assist) {
-        recordHitDelta(sim.stats, deltaSec);
-      }
+      sim.beatScores[i] = ACC_WEIGHTS[judgment];
+      recordHitDelta(sim.stats, deltaSec);
+      const deltaMs = Math.round(deltaSec * 1000);
+      recentHitDeltas.value = [...recentHitDeltas.value.slice(-15), deltaMs];
     }
+    refreshScoreAndGolden();
     sim.beatResults[i] = judgment;
     sim.tooEarlyStreak = 0;
+    if (breakCombo) {
+      sim.fx.combo = 0;
+      combo.value = 0;
+    }
 
     // Snap bird trajectory back toward the ideal beat path
     const dtb = sim.song - beat.t;
@@ -807,6 +911,10 @@ export function useFlyingBirds(
       hitSound.value === 'auto' ? (beat.sound ?? 'kick') : hitSound.value;
     sound.playHit(activeHitSound, judgment === 'PERFECT');
     triggerBeatJuice(judgment, i, isAuto);
+    if (breakCombo) {
+      sim.fx.combo = 0;
+      combo.value = 0;
+    }
 
     if (beat.checkpoint) {
       sim.lastCheckpoint = i;
@@ -827,6 +935,7 @@ export function useFlyingBirds(
   function registerTooEarly(): void {
     recordJudgment(sim.stats, 'TOO_EARLY');
     accuracy.value = accuracyPercent(sim.stats);
+    refreshScoreAndGolden();
     sim.fx.combo = 0;
     combo.value = 0;
     sim.tooEarlyStreak += 1;
@@ -843,23 +952,58 @@ export function useFlyingBirds(
 
   function judgeTap(): void {
     if (sim.mode !== 'play' || sim.assist || !sim.level) return;
-    const nb = sim.level.beats[sim.nextBeat];
+    const lv = sim.level;
+    const nb = lv.beats[sim.nextBeat];
     if (!nb) return;
     const d = sim.song - nb.t;
     const absD = Math.abs(d);
+
+    // 1. Standard hit window (±95ms)
     if (absD <= HIT_WINDOW) {
+      // In dense sections, if we are already past nb and clearly closer to nextBeat+1,
+      // don't stay permanently shifted by 1 beat behind.
+      const nextAfter = lv.beats[sim.nextBeat + 1];
+      if (
+        sim.judgeMode === 'lenient' &&
+        d > 0 &&
+        nextAfter &&
+        Math.abs(sim.song - nextAfter.t) < absD
+      ) {
+        recordJudgment(sim.stats, 'MISS');
+        sim.fx.combo = 0;
+        combo.value = 0;
+        sim.nextBeat += 1;
+        hitBeat(sim.nextBeat, sim.song - nextAfter.t, false, true);
+        return;
+      }
       hitBeat(sim.nextBeat, d);
-    } else if (d < 0) {
+      return;
+    }
+
+    // 2. Early tap
+    if (d < 0) {
       if (sim.judgeMode === 'strict') {
         die('extra');
+        return;
+      }
+      // Lenient early-consume grace window (95ms..165ms early, capped at half-span from prev beat):
+      // Consume this beat & advance nextBeat (breaking combo) so the player never gets stuck
+      // on the old beat and permanently desynced from the chart.
+      const prevBeat = sim.nextBeat > 0 ? lv.beats[sim.nextBeat - 1] : null;
+      const halfSpan = prevBeat ? (nb.t - prevBeat.t) * 0.5 : 0.165;
+      const earlyConsumeWindow = Math.min(0.165, Math.max(HIT_WINDOW, halfSpan));
+      if (absD <= earlyConsumeWindow) {
+        hitBeat(sim.nextBeat, d, false, true);
       } else {
         registerTooEarly();
       }
-    } else {
-      recordJudgment(sim.stats, 'MISS');
-      accuracy.value = accuracyPercent(sim.stats);
-      die('miss');
+      return;
     }
+
+    // 3. Past hit window
+    recordJudgment(sim.stats, 'MISS');
+    accuracy.value = accuracyPercent(sim.stats);
+    die('miss');
   }
 
   function beginPlayPhase(): void {
@@ -877,6 +1021,7 @@ export function useFlyingBirds(
     sim.bird.rot = 0;
     sim.bird.wing = 0;
     sim.camY = sim.level.yStart - 0.44;
+    updateAltitude(1);
     punchZoom(sim.camera, 0.28);
     triggerFlash(sim.camera, 0.22, 'white');
     sound.startBgm(0);
@@ -893,6 +1038,7 @@ export function useFlyingBirds(
     accuracy.value = 100;
     progress.value = 0;
     songSec.value = 0;
+    recentHitDeltas.value = [];
     totalSec.value = sim.level ? Math.max(0, Math.round(sim.level.endT)) : 0;
     results.value = null;
     sim.golden = false;
@@ -905,12 +1051,14 @@ export function useFlyingBirds(
     sim.nextEvent = 0;
     sim.stats = createJudgeStats();
     sim.beatResults = Array(sim.level.N).fill(null);
+    sim.beatScores = Array(sim.level.N).fill(0);
     sim.tooEarlyStreak = 0;
     sim.snapOffset = 0;
     sim.lastCheckpoint = -1;
     lastCheckpointRef.value = -1;
     sim.checkpointUses = 0;
     sim.usedAssist = sim.assist;
+    sim.usedAuto = sim.autoPlay;
     sim.autoHits = 0;
     sim.bird.x = width * BIRD_X_W;
     sim.bird.y = sim.level.yStart;
@@ -960,7 +1108,7 @@ export function useFlyingBirds(
     resumeBgmStarted = false;
     countdownVisible.value = false;
     sound.pauseBgm();
-    showOverlay('已暂停', '点按画面或按钮，继续飞', '继续');
+    showOverlay('已暂停', '点按「继续」按钮或按 Esc / 空格继续飞', '继续', 3);
   }
 
   function resumeGame(): void {
@@ -984,14 +1132,16 @@ export function useFlyingBirds(
     sim.snapOffset = 0;
     sim.tooEarlyStreak = 0;
 
-    let clearedCount = 0;
     for (const pipe of lv.pipes) {
       pipe.cleared = pipe.t < ts - lv.gateHalf;
       pipe.clearFlash = 0;
-      if (pipe.cleared) clearedCount += 1;
     }
-    sim.score = clearedCount;
-    score.value = clearedCount;
+    for (let i = k + 1; i < sim.beatResults.length; i++) {
+      sim.beatResults[i] = null;
+      sim.beatScores[i] = 0;
+    }
+    sim.score = computeCurrentScore();
+    score.value = sim.score;
     sim.golden = sim.score >= GOLDEN_SCORE_THRESHOLD;
 
     let nextEv = lv.events.length;
@@ -1010,12 +1160,10 @@ export function useFlyingBirds(
     resetCamera(sim.camera, 1);
     sim.parts = [];
     sim.clicks = [];
-    for (let i = k + 1; i < sim.beatResults.length; i++) {
-      sim.beatResults[i] = null;
-    }
     sim.checkpointUses += 1;
     results.value = null;
     songSec.value = Math.max(0, Math.floor(sim.song));
+    recentHitDeltas.value = [];
     progress.value = Math.round((sim.nextBeat / lv.N) * 100);
     hideOverlay();
     enterResumeCountdown();
@@ -1096,16 +1244,27 @@ export function useFlyingBirds(
     const b = sim.bird;
     sim.time += dt;
 
-    // TAS 纠错：每到拍点替玩家补漏一次，不改变无 TAS 时的立即扇翅逻辑。
-    if (sim.assist) {
+    // AUTO 演示模式：每到精确拍点（0ms）自动完美敲击，纯粹欣赏全曲运镜与节奏
+    if (sim.autoPlay) {
       let guard = 0;
       while (
         sim.nextBeat < lv.beats.length &&
         lv.beats[sim.nextBeat].t <= sim.song + 1e-9 &&
         guard++ < 4
       ) {
-        beginFlap();
         hitBeat(sim.nextBeat, 0, true);
+        if (sim.mode !== 'play') return;
+      }
+    } else if (sim.assist) {
+      // TAS 纠错：仅在玩家真正错过该拍（超过 +HIT_WINDOW 判定窗）后才自动补漏，
+      // 完整保留与无 TAS 完全一致的 ±HIT_WINDOW（-95ms ~ +95ms）手动判定轴！
+      let guard = 0;
+      while (
+        sim.nextBeat < lv.beats.length &&
+        sim.song > lv.beats[sim.nextBeat].t + HIT_WINDOW &&
+        guard++ < 4
+      ) {
+        hitBeat(sim.nextBeat, HIT_WINDOW, true);
         if (sim.mode !== 'play') return;
       }
     }
@@ -1147,9 +1306,15 @@ export function useFlyingBirds(
       }
     }
 
+    const invincible = sim.assist || sim.autoPlay;
     if (b.y + R_H >= sim.camY + GROUND_TOP) {
-      die('ground');
-      return;
+      if (invincible) {
+        b.y = sim.camY + GROUND_TOP - R_H;
+        b.vy = Math.min(b.vy, 0);
+      } else {
+        die('ground');
+        return;
+      }
     }
 
     for (const pipe of lv.pipes) {
@@ -1157,13 +1322,13 @@ export function useFlyingBirds(
         pipe.clearFlash = Math.max(0, pipe.clearFlash - dt * 2.8);
       }
       if (!pipeOverlap(pipe, song)) continue;
-      if (b.y - HR_H < pipe.gapTop || b.y + HR_H > pipe.gapBottom) {
+      if (!invincible && (b.y - HR_H < pipe.gapTop || b.y + HR_H > pipe.gapBottom)) {
         die('pipe');
         return;
       }
     }
 
-    // 计分按通过的管数，和拍点分开。
+    // 管道通过时的视觉与镜头反馈（计分统一按总分 10000 拍点得分计算）
     const birdXPx = width * BIRD_X_W;
     const pipeHalfPx = (height * PIPE_W_H) / 2;
     const birdRadPx = height * HR_H;
@@ -1173,33 +1338,16 @@ export function useFlyingBirds(
       if (cx + pipeHalfPx < birdXPx - birdRadPx) {
         pipe.cleared = true;
         pipe.clearFlash = 1;
-        sim.score += 1;
-        score.value = sim.score;
 
         // Pipe-clear camera & particle feedback
         const gapMidY = ((pipe.gapTop + pipe.gapBottom) * 0.5 - sim.camY) * height;
         spawnPipeClearBurst(sim.fx, birdXPx, gapMidY, height * R_H);
         punchZoom(sim.camera, 0.2);
         addTrauma(sim.camera, 0.14);
-
-        if (!sim.golden && sim.score >= GOLDEN_SCORE_THRESHOLD) {
-          sim.golden = true;
-          showToast('彩蛋解锁 · 黄金小鸟');
-          // Golden awakening epic visual beat!
-          sim.fx.birdFreezeTimer = 0.055;
-          sim.fx.impactFlashTimer = 0.12;
-          const birdScreenY = (b.y - sim.camY) * height;
-          spawnCelebrationBurst(sim.fx, birdXPx, birdScreenY, height * R_H);
-          punchZoom(sim.camera, 0.55);
-          addTrauma(sim.camera, 0.36);
-          triggerChroma(sim.camera, 0.72);
-          triggerFlash(sim.camera, 0.5, 'warning');
-          spawnFloatingText(sim.fx, 'GOLDEN!', birdXPx, birdScreenY - height * R_H * 2.5, 'warning', 1.3);
-        }
       }
     }
 
-    if (!sim.assist) {
+    if (!sim.assist && !sim.autoPlay) {
       const nb = lv.beats[sim.nextBeat];
       if (nb && song > nb.t + HIT_WINDOW) {
         recordJudgment(sim.stats, 'MISS');
@@ -1282,7 +1430,17 @@ export function useFlyingBirds(
     }
 
     if (sim.mode === 'play') {
-      sim.acc = Math.min(sim.acc + frameDt * sim.speed, 0.1 * sim.speed);
+      let stepDelta = frameDt * sim.speed;
+      // Smoothly lock simulation clock to authoritative BGM audio clock (zero startup lag / drift)
+      const bgmT = sound.getBgmTime();
+      if (bgmT !== null) {
+        const drift = bgmT - (sim.song + sim.acc);
+        if (Math.abs(drift) > 0.008 && Math.abs(drift) < 0.8) {
+          const correction = clamp(drift * 0.35, -stepDelta * 0.55, 0.05);
+          stepDelta = Math.max(0, stepDelta + correction);
+        }
+      }
+      sim.acc = Math.min(sim.acc + stepDelta, 0.12 * sim.speed);
       let guard = 0;
       while (sim.acc >= STEP && sim.mode === 'play' && guard++ < 40) {
         updatePlayStep();
@@ -1295,6 +1453,8 @@ export function useFlyingBirds(
     } else {
       updateAmbient(frameDt);
     }
+
+    updateAltitude(frameDt);
 
     const bx = width * BIRD_X_W;
     const birdScreenYNorm = sim.bird.y - sim.camY;
@@ -1358,17 +1518,39 @@ export function useFlyingBirds(
   // ---------- user actions ----------
   function doFlap(origin: { x: number; y: number } | null): void {
     if (sim.mode !== 'play' || !sim.level) return;
+    if (sim.autoPlay) return;
     if (sim.assist) {
-      // TAS 纠错：手动只接受落在下一拍判定窗里的点击，拍外点击被忽略。
-      const nb = sim.level.beats[sim.nextBeat];
-      const d = nb ? sim.song - nb.t : Infinity;
-      if (!nb || Math.abs(d) > HIT_WINDOW) return;
-      beginFlap();
-      addClick(origin);
-      hitBeat(sim.nextBeat, d);
+      // TAS 纠错：与无 TAS 共享同一 ±HIT_WINDOW 判定轴（不吞掉 0~+95ms 晚拍），
+      // 仅忽略明显远离拍点的空挥。
+      const lv = sim.level;
+      const nb = lv.beats[sim.nextBeat];
+      if (!nb) return;
+      const d = sim.song - nb.t;
+      const absD = Math.abs(d);
+      if (absD <= HIT_WINDOW) {
+        const nextAfter = lv.beats[sim.nextBeat + 1];
+        if (d > 0 && nextAfter && Math.abs(sim.song - nextAfter.t) < absD) {
+          sim.beatScores[sim.nextBeat] = 0;
+          sim.nextBeat += 1;
+          addClick(origin);
+          hitBeat(sim.nextBeat, sim.song - nextAfter.t, false, true);
+          return;
+        }
+        addClick(origin);
+        hitBeat(sim.nextBeat, d);
+        return;
+      }
+      if (d < 0) {
+        const prevBeat = sim.nextBeat > 0 ? lv.beats[sim.nextBeat - 1] : null;
+        const halfSpan = prevBeat ? (nb.t - prevBeat.t) * 0.5 : 0.165;
+        const earlyConsumeWindow = Math.min(0.165, Math.max(HIT_WINDOW, halfSpan));
+        if (absD <= earlyConsumeWindow) {
+          addClick(origin);
+          hitBeat(sim.nextBeat, d, false, true);
+        }
+      }
       return;
     }
-    beginFlap();
     addClick(origin);
     judgeTap();
   }
@@ -1385,12 +1567,11 @@ export function useFlyingBirds(
       if (!stageEl) return;
       const rect = stageEl.getBoundingClientRect();
       doFlap({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    } else if (sim.mode === 'paused') {
-      resumeGame();
     }
   }
 
   function handleStartButtonClick(): void {
+    if (overlay.visible && overlayLockSec.value > 0) return;
     if (sim.mode === 'ready') startGame();
     else if (sim.mode === 'over') {
       if (checkpointLabel.value) continueFromCheckpoint();
@@ -1420,6 +1601,11 @@ export function useFlyingBirds(
   function toggleTas(): void {
     assist.value = !assist.value;
     sim.assist = assist.value;
+    if (assist.value && autoPlay.value) {
+      autoPlay.value = false;
+      sim.autoPlay = false;
+      storage.set('autoPlay', '0');
+    }
     if (
       assist.value &&
       (sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume')
@@ -1427,9 +1613,25 @@ export function useFlyingBirds(
       sim.usedAssist = true;
     }
     storage.set('tas', assist.value ? '1' : '0');
-    if (sim.mode === 'play') {
-      showToast(assist.value ? 'TAS 辅助已开启（本局不计正式成绩）' : 'TAS 辅助已关闭');
+    showToast(assist.value ? 'TAS 纠错已开启（漏拍自动兜底）' : 'TAS 纠错已关闭');
+  }
+
+  function toggleAutoPlay(): void {
+    autoPlay.value = !autoPlay.value;
+    sim.autoPlay = autoPlay.value;
+    if (autoPlay.value && assist.value) {
+      assist.value = false;
+      sim.assist = false;
+      storage.set('tas', '0');
     }
+    if (
+      autoPlay.value &&
+      (sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume')
+    ) {
+      sim.usedAuto = true;
+    }
+    storage.set('autoPlay', autoPlay.value ? '1' : '0');
+    showToast(autoPlay.value ? 'AUTO 自动演示已开启（不计入成绩）' : 'AUTO 自动演示已关闭');
   }
 
   function toggleSound(): void {
@@ -1513,6 +1715,10 @@ export function useFlyingBirds(
         closeSettings();
         return;
       }
+      if (sim.mode === 'paused' && overlayLockSec.value > 0) {
+        e.preventDefault();
+        return;
+      }
       if (sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume') {
         e.preventDefault();
         if (!e.repeat) togglePause();
@@ -1552,10 +1758,10 @@ export function useFlyingBirds(
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       e.preventDefault();
       if (e.repeat) return;
+      if (overlay.visible && overlayLockSec.value > 0) return;
       if (sim.mode === 'ready') startGame();
       else if (sim.mode === 'paused') resumeGame();
       else if (sim.mode === 'over') {
-        if (performance.now() - overAt < 500) return;
         if (checkpointLabel.value) continueFromCheckpoint();
         else startGame();
       }
@@ -1642,6 +1848,7 @@ export function useFlyingBirds(
     }
     window.clearTimeout(toastTimer);
     window.clearTimeout(bloomTimer);
+    clearOverlayLock();
     resizeObserver?.disconnect();
     stopThemeObserver?.();
     motionMedia?.removeEventListener?.('change', handleMotionChange);
@@ -1660,6 +1867,7 @@ export function useFlyingBirds(
     sfxVolume,
     hitSound,
     assist,
+    autoPlay,
     offsetMs,
     judgeMode,
     speed,
@@ -1667,6 +1875,7 @@ export function useFlyingBirds(
     progress,
     songSec,
     totalSec,
+    recentHitDeltas,
     results,
     trackRecord,
     checkpointLabel,
@@ -1679,6 +1888,7 @@ export function useFlyingBirds(
     bloomActive,
     bloomKey,
     overlay,
+    overlayLockSec,
     settingsOpen,
     selectedTheme,
     activePresetId,
@@ -1689,6 +1899,7 @@ export function useFlyingBirds(
     handleStartButtonClick,
     continueFromCheckpoint,
     toggleTas,
+    toggleAutoPlay,
     toggleSound,
     setBgmVolume,
     setSfxVolume,

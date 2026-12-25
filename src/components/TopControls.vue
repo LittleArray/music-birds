@@ -4,31 +4,42 @@ import type { GameMode } from '../game/types';
 defineProps<{
   mode: GameMode;
   assist: boolean;
+  autoPlay: boolean;
 }>();
 
 const emit = defineEmits<{
   toggleTas: [];
+  toggleAutoPlay: [];
   togglePause: [];
   openSettings: [];
 }>();
 </script>
 
 <template>
-  <button
-    class="icon-btn tas"
-    :class="{ on: assist }"
-    type="button"
-    :title="assist ? 'TAS 纠错：开' : 'TAS 纠错：关'"
-    :aria-label="assist ? '关闭 TAS 纠错' : '开启 TAS 纠错'"
-    :aria-pressed="assist"
-    @click.stop="emit('toggleTas')"
-  >
-    <!-- Sparkle / Auto-assist icon -->
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2L12 3z" />
-      <path d="M19 3v3M20.5 4.5h-3" />
-    </svg>
-  </button>
+  <div class="left-controls">
+    <button
+      class="mode-pill"
+      :class="{ on: assist }"
+      type="button"
+      :title="assist ? 'TAS 纠错：开（漏拍自动兜底）' : 'TAS 纠错：关'"
+      :aria-label="assist ? '关闭 TAS 纠错' : '开启 TAS 纠错'"
+      :aria-pressed="assist"
+      @click.stop="emit('toggleTas')"
+    >
+      TAS
+    </button>
+    <button
+      class="mode-pill auto"
+      :class="{ on: autoPlay }"
+      type="button"
+      :title="autoPlay ? 'AUTO 自动演示：开' : 'AUTO 自动演示：关'"
+      :aria-label="autoPlay ? '关闭 AUTO 自动演示' : '开启 AUTO 自动演示'"
+      :aria-pressed="autoPlay"
+      @click.stop="emit('toggleAutoPlay')"
+    >
+      AUTO
+    </button>
+  </div>
 
   <div class="right-controls">
     <button
@@ -101,16 +112,51 @@ const emit = defineEmits<{
   transform: scale(0.92);
 }
 
-.tas {
+.left-controls {
   position: absolute;
   top: 12px;
   left: 12px;
   z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.tas.on {
+.mode-pill {
+  height: 36px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 999px;
+  background: var(--dsh-surface, #fff);
+  background: color-mix(in srgb, var(--dsh-surface, #fff) 82%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--dsh-text-2, #555);
+  font: 800 11px / 1 var(--dsh-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+  transition:
+    transform 0.14s ease,
+    background-color 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.mode-pill:active {
+  transform: scale(0.94);
+}
+
+.mode-pill.on {
   background: var(--dsh-accent, #2f6fed);
   border-color: transparent;
   color: var(--dsh-on-accent, #fff);
+}
+
+.mode-pill.auto.on {
+  background: var(--dsh-warning, #e59a24);
+  border-color: transparent;
+  color: #fff;
 }
 </style>

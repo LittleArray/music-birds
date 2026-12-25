@@ -24,6 +24,7 @@ const samples = ref<number[]>([]);
 const lastDelta = ref<number | null>(null);
 
 let startTime = 0;
+let nextBeatIdx = 0;
 let timerId = 0;
 let pulseTimer = 0;
 
@@ -43,9 +44,14 @@ const lastDeltaText = computed(() => {
   if (lastDelta.value === null) return '跟着节拍点按下方按钮或按空格';
   if (Math.abs(lastDelta.value) <= 8) return `精准 (${lastDelta.value > 0 ? '+' : ''}${lastDelta.value} ms)`;
   return lastDelta.value < 0
-    ? `偏早 ${Math.abs(lastDelta.value)} ms`
-    : `偏晚 +${lastDelta.value} ms`;
+    ? `偏早 ${Math.abs(lastDelta.value)} ms（在左）`
+    : `偏晚 +${lastDelta.value} ms（在右）`;
 });
+
+function calibDeltaToPct(ms: number): number {
+  const clamped = Math.max(-150, Math.min(150, ms));
+  return 50 + (clamped / 150) * 50;
+}
 
 const lastDeltaClass = computed(() => {
   if (lastDelta.value === null) return '';
@@ -66,11 +72,16 @@ function triggerBeatVisual(): void {
 
 function scheduleNextBeat(): void {
   if (!calibrating.value) return;
-  const elapsed = performance.now() - startTime;
-  const nextBeatIdx = Math.floor(elapsed / BEAT_MS) + 1;
-  const delay = Math.max(10, startTime + nextBeatIdx * BEAT_MS - performance.now());
+  const targetTime = startTime + nextBeatIdx * BEAT_MS;
+  const delay = Math.max(0, targetTime - performance.now());
   timerId = window.setTimeout(() => {
     if (!calibrating.value) return;
+    nextBeatIdx += 1;
+    // Skip missed beats if the tab briefly stalled, never double-fire the same beat
+    const now = performance.now();
+    while (startTime + nextBeatIdx * BEAT_MS <= now + 20) {
+      nextBeatIdx += 1;
+    }
     triggerBeatVisual();
     scheduleNextBeat();
   }, delay);
@@ -100,6 +111,7 @@ function startCalibration(): void {
   samples.value = [];
   lastDelta.value = null;
   startTime = performance.now();
+  nextBeatIdx = 1;
   triggerBeatVisual();
   scheduleNextBeat();
   window.addEventListener('keydown', onCalibKeyDown, true);
@@ -178,6 +190,29 @@ onUnmounted(() => {
       <div v-if="calibrating" class="calib-body">
         <div class="beat-lamp" :class="{ lit: pulseOn }" />
         <div class="calib-live" :class="lastDeltaClass">{{ lastDeltaText }}</div>
+
+        <div class="calib-scale" aria-hidden="true">
+          <div class="calib-scale-center" />
+          <div
+            v-for="(s, idx) in samples"
+            :key="idx"
+            class="calib-scale-dot"
+            :style="{
+              left: `${calibDeltaToPct(s)}%`,
+              opacity: 0.35 + 0.65 * ((idx + 1) / Math.max(1, samples.length)),
+            }"
+          />
+          <div
+            v-if="avgSampleMs !== null"
+            class="calib-scale-avg"
+            :style="{ left: `${calibDeltaToPct(avgSampleMs)}%` }"
+          />
+        </div>
+        <div class="calib-scale-labels">
+          <span>← 偏早（往 − 调）</span>
+          <span>0</span>
+          <span>偏晚（往 + 调）→</span>
+        </div>
 
         <button
           type="button"
@@ -325,6 +360,54 @@ onUnmounted(() => {
 
 .calib-live.bad {
   color: var(--dsh-danger, #d64545);
+}
+
+.calib-scale {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-text, #111) 8%, transparent);
+}
+
+.calib-scale-center {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--dsh-text, #111) 45%, transparent);
+}
+
+.calib-scale-dot {
+  position: absolute;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--dsh-accent, #2f6fed);
+}
+
+.calib-scale-avg {
+  position: absolute;
+  top: -5px;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--dsh-success, #2f9e5f);
+}
+
+.calib-scale-labels {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--dsh-text-3, #888);
+  margin-top: -4px;
 }
 
 .calib-tap-btn {

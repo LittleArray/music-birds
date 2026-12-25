@@ -24,6 +24,7 @@ const {
   sfxVolume,
   hitSound,
   assist,
+  autoPlay,
   offsetMs,
   judgeMode,
   speed,
@@ -31,6 +32,7 @@ const {
   progress,
   songSec,
   totalSec,
+  recentHitDeltas,
   results,
   trackRecord,
   checkpointLabel,
@@ -42,6 +44,7 @@ const {
   bloomActive,
   bloomKey,
   overlay,
+  overlayLockSec,
   settingsOpen,
   selectedTheme,
   activePresetId,
@@ -52,6 +55,7 @@ const {
   handleStartButtonClick,
   continueFromCheckpoint,
   toggleTas,
+  toggleAutoPlay,
   toggleSound,
   setBgmVolume,
   setSfxVolume,
@@ -99,12 +103,15 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :song-sec="songSec"
       :total-sec="totalSec"
       :speed="speed"
+      :recent-deltas="recentHitDeltas"
     />
 
     <TopControls
       :mode="mode"
       :assist="assist"
+      :auto-play="autoPlay"
       @toggle-tas="toggleTas"
+      @toggle-auto-play="toggleAutoPlay"
       @toggle-pause="togglePause"
       @open-settings="openSettings"
     />
@@ -112,6 +119,7 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
     <GameOverlay
       :mode="mode"
       :overlay="overlay"
+      :lock-sec="overlayLockSec"
       :best="best"
       :track-label="`${activeTrackInfo.title} · ${activeTrackInfo.beatCount} 拍`"
       :results="results"
@@ -137,6 +145,7 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :sfx-volume="sfxVolume"
       :hit-sound="hitSound"
       :assist="assist"
+      :auto-play="autoPlay"
       :offset-ms="offsetMs"
       :judge-mode="judgeMode"
       :speed="speed"
@@ -152,6 +161,7 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       @set-hit-sound="setHitSound"
       @preview-sfx="previewHitSound()"
       @toggle-tas="toggleTas"
+      @toggle-auto-play="toggleAutoPlay"
       @adjust-offset="adjustOffset"
       @set-offset="setOffsetMs"
       @reset-offset="resetOffset"

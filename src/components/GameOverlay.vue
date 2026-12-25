@@ -6,6 +6,7 @@ import type { GameMode, OverlayState, ResultSummary, TrackRecord } from '../game
 const props = defineProps<{
   mode: GameMode;
   overlay: OverlayState;
+  lockSec: number;
   best: number;
   trackLabel: string;
   results: ResultSummary | null;
@@ -13,6 +14,8 @@ const props = defineProps<{
   record: TrackRecord | null;
   offsetMs: number;
 }>();
+
+const locked = computed(() => props.lockSec > 0);
 
 const emit = defineEmits<{
   start: [];
@@ -51,9 +54,14 @@ const calibrationHint = computed(() => {
           <div class="rank-badge" :class="`rank-${results.rank.toLowerCase()}`">
             <span>{{ results.rank }}</span>
             <small v-if="results.rank === 'P'">完美无瑕</small>
+            <small v-else-if="results.rank === 'AUTO'">自动演示</small>
             <small v-else-if="results.rank === 'TAS'">辅助模式</small>
           </div>
           <div class="result-metrics">
+            <div class="metric-row">
+              <span>本局得分</span>
+              <b>{{ results.score }} / 10000</b>
+            </div>
             <div class="metric-row">
               <span>完成度</span>
               <b>{{ results.progress }}%</b>
@@ -73,8 +81,11 @@ const calibrationHint = computed(() => {
           </div>
         </div>
 
-        <div v-if="results.assisted" class="tas-notice">
-          TAS 永不失败模式 · 不计入正式评级与最佳记录
+        <div v-if="results.autoPlay" class="tas-notice">
+          AUTO 自动演示模式 · 不计入最高分与最佳记录
+        </div>
+        <div v-else-if="results.assisted" class="tas-notice">
+          TAS 辅助模式 · 自动补拍不计分，得分与手动模式同标准可比
         </div>
 
         <div v-if="!results.assisted || results.stats.accCount > 0" class="judge-chips">
@@ -97,7 +108,8 @@ const calibrationHint = computed(() => {
           <span v-if="results.checkpointUses > 0" class="tag">
             检查点 ×{{ results.checkpointUses }}
           </span>
-          <span v-if="results.assisted" class="tag">TAS</span>
+          <span v-if="results.autoPlay" class="tag">AUTO</span>
+          <span v-else-if="results.assisted" class="tag">TAS</span>
         </div>
 
         <div v-if="calibrationHint" class="calib-hint">
@@ -109,6 +121,7 @@ const calibrationHint = computed(() => {
           <button
             type="button"
             class="calib-btn"
+            :disabled="locked"
             @click.stop="emit('applyOffset', calibrationHint.avg)"
           >
             应用
@@ -131,23 +144,25 @@ const calibrationHint = computed(() => {
         v-if="checkpointLabel"
         class="start"
         type="button"
+        :disabled="locked"
         @click.stop="emit('continue')"
       >
-        {{ checkpointLabel }}
+        {{ checkpointLabel }}{{ locked ? ` (${lockSec}s)` : '' }}
       </button>
-      <button v-else class="start" type="button" @click.stop="emit('start')">
-        {{ overlay.buttonText }}
+      <button v-else class="start" type="button" :disabled="locked" @click.stop="emit('start')">
+        {{ overlay.buttonText }}{{ locked ? ` (${lockSec}s)` : '' }}
       </button>
 
       <button
         v-if="mode === 'paused' || checkpointLabel"
         class="secondary"
         type="button"
+        :disabled="locked"
         @click.stop="emit('restart')"
       >
         {{ checkpointLabel ? '从头开始' : '重新开始' }}
       </button>
-      <button class="secondary" type="button" @click.stop="emit('openSettings')">
+      <button class="secondary" type="button" :disabled="locked" @click.stop="emit('openSettings')">
         设置 · 导入乐谱 / 音频
       </button>
     </div>
@@ -257,8 +272,13 @@ const calibrationHint = computed(() => {
   font: 600 13px var(--dsh-font, system-ui, sans-serif);
 }
 
-.secondary:hover {
+.secondary:hover:not(:disabled) {
   background: var(--dsh-bg, #f5f6f8);
+}
+
+.panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .result-card {
@@ -314,11 +334,18 @@ const calibrationHint = computed(() => {
   color: var(--dsh-danger, #d64545);
 }
 
-.rank-badge.rank-tas {
-  font-size: 18px;
+.rank-badge.rank-tas,
+.rank-badge.rank-auto {
+  font-size: 16px;
   background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 15%, transparent);
   color: var(--dsh-accent, #2f6fed);
   border: 1px dashed color-mix(in srgb, var(--dsh-accent, #2f6fed) 45%, transparent);
+}
+
+.rank-badge.rank-auto {
+  background: color-mix(in srgb, var(--dsh-warning, #e59a24) 16%, transparent);
+  color: var(--dsh-warning, #e59a24);
+  border-color: color-mix(in srgb, var(--dsh-warning, #e59a24) 48%, transparent);
 }
 
 .tas-notice {
