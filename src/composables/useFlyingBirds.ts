@@ -68,7 +68,7 @@ import {
   getActiveBeatmap,
   pathYAt,
 } from '../game/level';
-import { drawGameFrame } from '../game/renderer';
+import { createGameRenderer, type GameRenderer } from '../game/renderBackend';
 import { clamp, storage } from '../game/storage';
 import { observeHostTheme, readThemeColors } from '../game/theme';
 import {
@@ -297,7 +297,8 @@ export function useFlyingBirds(
   // ---------- non-reactive simulation state ----------
   const sound = createSoundEngine(muted.value, bgmVolume.value / 100, sfxVolume.value / 100);
   sound.setPlaybackRate(speed.value);
-  let ctx: CanvasRenderingContext2D | null = null;
+  let renderer: GameRenderer | null = null;
+  let unmounted = false;
   let hostColors: ThemeColors = readThemeColors();
   let colors: ThemeColors = hostColors;
   let lastAppliedCssKey = '';
@@ -770,22 +771,20 @@ export function useFlyingBirds(
   }
 
   function draw(): void {
-    if (!ctx || !width || !height) return;
-    drawGameFrame(ctx, width, height, sim, colors);
+    if (!renderer || !width || !height) return;
+    renderer.render(width, height, sim, colors);
   }
 
   function fitCanvas(): void {
     const stageEl = stageRef.value;
     const canvasEl = canvasRef.value;
-    if (!stageEl || !canvasEl || !ctx) return;
+    if (!stageEl || !canvasEl) return;
 
     const rect = stageEl.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    canvasEl.width = Math.round(rect.width * dpr);
-    canvasEl.height = Math.round(rect.height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    renderer?.resize(rect.width, rect.height, dpr);
 
     const oldW = width;
     const oldH = height;
@@ -1739,6 +1738,22 @@ export function useFlyingBirds(
       isPlaying,
       reducedMotion,
     );
+    let orbiterInfo: { x: number; y: number; fire: boolean } | null = null;
+    if (isPlaying && sim.level && sim.nextBeat < sim.level.N) {
+      const bi = sim.nextBeat;
+      const beat = sim.level.beats[bi];
+      const prevT = bi > 0 ? sim.level.beats[bi - 1].t : sim.level.beats[0].t - 0.5;
+      const span = Math.max(0.05, beat.t - prevT);
+      const u = Math.max(0, Math.min(1.25, (sim.song - prevT) / span));
+      const angle = Math.PI + Math.PI * u;
+      const orbitR = height * R_H * 2.15;
+      orbiterInfo = {
+        x: bx + Math.cos(angle) * orbitR,
+        y: by + Math.sin(angle) * orbitR,
+        fire: beat.fire,
+      };
+    }
+
     updateEffects(
       sim.fx,
       frameDt,
@@ -1750,9 +1765,14 @@ export function useFlyingBirds(
       sim.bird.rot,
       isPlaying,
       reducedMotion,
+      orbiterInfo,
     );
 
-    draw();
+    try {
+      draw();
+    } catch (err) {
+      console.error('[flying-birds] render frame error:', err);
+    }
     rafId = window.requestAnimationFrame(frame);
   }
 
@@ -2048,8 +2068,23 @@ export function useFlyingBirds(
     reducedMotion = motionMedia.matches;
     motionMedia.addEventListener?.('change', handleMotionChange);
 
-    ctx = canvasEl.getContext('2d');
     hostColors = readThemeColors();
+
+    const initRect = stageEl.getBoundingClientRect();
+    const initW = Math.max(1, initRect.width || window.innerWidth || 800);
+    const initH = Math.max(1, initRect.height || window.innerHeight || 600);
+    const initDpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+    void createGameRenderer(canvasEl, initW, initH, initDpr).then((created) => {
+      if (!created) return;
+      if (unmounted) {
+        created.destroy();
+        return;
+      }
+      renderer = created;
+      fitCanvas();
+      draw();
+    });
 
     stopThemeObserver = observeHostTheme(() => {
       hostColors = readThemeColors();
@@ -2113,7 +2148,10 @@ export function useFlyingBirds(
   });
 
   onUnmounted(() => {
+    unmounted = true;
     stopLoop();
+    renderer?.destroy();
+    renderer = null;
     sound.stopBgm();
     stopPreviewAudio();
     for (const item of Object.values(presetAudioOverrides.value)) {
