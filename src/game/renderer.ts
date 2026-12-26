@@ -1842,9 +1842,9 @@ export function quantizeColorKey(color: string): string {
   if (!color.startsWith('rgb')) return color;
   const m = color.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
   if (!m) return color;
-  const r = Number(m[1]) & ~15;
-  const g = Number(m[2]) & ~15;
-  const b = Number(m[3]) & ~15;
+  const r = Number(m[1]) & ~31;
+  const g = Number(m[2]) & ~31;
+  const b = Number(m[3]) & ~31;
   return `rgb(${r},${g},${b})`;
 }
 

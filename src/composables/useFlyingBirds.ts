@@ -300,6 +300,7 @@ export function useFlyingBirds(
   let hostColors: ThemeColors = readThemeColors();
   let colors: ThemeColors = hostColors;
   let lastAppliedCssKey = '';
+  let lastCssApplyTime = 0;
   let width = 0;
   let height = 0;
   let rafId = 0;
@@ -487,9 +488,17 @@ export function useFlyingBirds(
 
     const cssKey = `${next.sky}|${next.accent}|${next.text}|${next.success}`;
     if (cssKey !== lastAppliedCssKey) {
-      lastAppliedCssKey = cssKey;
-      applyThemeCssVars(stageRef.value, next);
-      document.documentElement.style.setProperty('--dsh-accent', next.accent);
+      const isInterpolating = next.sky.startsWith('rgb');
+      const now = performance.now();
+      // Throttle whole-DOM CSS custom property mutations to ~9Hz during smooth color lerps
+      // so Recalculate Style + backdrop-filter repaints never stall the 120Hz WebGL canvas.
+      // Hard cuts and settled end-states always apply immediately.
+      if (!isInterpolating || now - lastCssApplyTime >= 110) {
+        lastAppliedCssKey = cssKey;
+        lastCssApplyTime = now;
+        applyThemeCssVars(stageRef.value, next);
+        document.documentElement.style.setProperty('--dsh-accent', next.accent);
+      }
     }
   }
 

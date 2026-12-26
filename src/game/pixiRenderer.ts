@@ -25,16 +25,15 @@ import {
 import type { GameRenderer } from './renderBackend';
 import type { SimulationState, ThemeColors } from './types';
 
-// ---------- fast cached CSS color -> 24-bit hex int ----------
+// ---------- fast zero-regex CSS color -> 24-bit hex int ----------
 const colorIntCache = new Map<string, number>();
 
 function parseColorInt(color: string): number {
-  const cached = colorIntCache.get(color);
-  if (cached !== undefined) return cached;
-
   const s = color.trim();
-  let val = 0x808080;
-  if (s.startsWith('#')) {
+  if (s.charCodeAt(0) === 35 /* '#' */) {
+    const cached = colorIntCache.get(s);
+    if (cached !== undefined) return cached;
+    let val = 0x808080;
     const hex = s.slice(1);
     if (hex.length === 3) {
       const r = parseInt(hex[0] + hex[0], 16);
@@ -44,18 +43,24 @@ function parseColorInt(color: string): number {
     } else if (hex.length >= 6) {
       val = parseInt(hex.slice(0, 6), 16) & 0xffffff;
     }
-  } else {
-    const m = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
-    if (m) {
-      const r = Math.max(0, Math.min(255, Math.round(Number(m[1]))));
-      const g = Math.max(0, Math.min(255, Math.round(Number(m[2]))));
-      const b = Math.max(0, Math.min(255, Math.round(Number(m[3]))));
-      val = (r << 16) | (g << 8) | b;
+    if (colorIntCache.size >= 128) colorIntCache.clear();
+    colorIntCache.set(s, val);
+    return val;
+  }
+
+  // Fast zero-regex parser for interpolated "rgb(r, g, b)" strings (no cache churn)
+  const open = s.indexOf('(');
+  if (open !== -1) {
+    const c1 = s.indexOf(',', open + 1);
+    const c2 = c1 !== -1 ? s.indexOf(',', c1 + 1) : -1;
+    if (c1 !== -1 && c2 !== -1) {
+      const r = Math.max(0, Math.min(255, parseInt(s.slice(open + 1, c1), 10) || 0));
+      const g = Math.max(0, Math.min(255, parseInt(s.slice(c1 + 1, c2), 10) || 0));
+      const b = Math.max(0, Math.min(255, parseInt(s.slice(c2 + 1), 10) || 0));
+      return (r << 16) | (g << 8) | b;
     }
   }
-  if (colorIntCache.size >= 256) colorIntCache.clear();
-  colorIntCache.set(color, val);
-  return val;
+  return 0x808080;
 }
 
 const FIRE_INT = parseColorInt(FIRE_COLOR);
@@ -92,6 +97,16 @@ class SpritePool {
 
   beginFrame(): void {
     this.cursor = 0;
+  }
+
+  prewarm(count: number, tex: Texture): void {
+    for (let i = this.pool.length; i < count; i++) {
+      const sp = new Sprite(tex);
+      sp.anchor.set(0.5);
+      sp.visible = false;
+      this.pool.push(sp);
+      this.container.addChild(sp);
+    }
   }
 
   acquire(tex: Texture, anchor = 0.5): Sprite {
@@ -416,19 +431,39 @@ export async function createPixiRenderer(
   const beatRingPool = new SpritePool();
   const pathEmblemGfx = new Graphics();
 
-  // Persistent GPU-transformed bird hierarchy
+  // Persistent GPU-transformed bird hierarchy (white geometry tinted on GPU: zero re-tessellation on theme changes!)
   const birdLayer = new Container();
   const chromaRedGfx = new Graphics();
   const chromaBlueGfx = new Graphics();
   const birdContainer = new Container();
   const birdBodyGfx = new Graphics();
+  const birdBellyGfx = new Graphics();
+  const birdEyeWhiteGfx = new Graphics();
+  const birdPupilGfx = new Graphics();
+  const birdBeakGfx = new Graphics();
   const birdWingGfx = new Graphics();
   const birdFlashGfx = new Graphics();
-  birdContainer.addChild(birdBodyGfx, birdWingGfx, birdFlashGfx);
+  birdContainer.addChild(
+    birdBodyGfx,
+    birdBellyGfx,
+    birdWingGfx,
+    birdEyeWhiteGfx,
+    birdPupilGfx,
+    birdBeakGfx,
+    birdFlashGfx,
+  );
   birdLayer.addChild(chromaRedGfx, chromaBlueGfx, birdContainer);
 
   const orbiterGfx = new Graphics();
   const floatingTextPool = new SpritePool();
+
+  // Pre-warm sprite pools once at init so hard-cutting into night/cyber scenes never allocates
+  // hundreds of Sprites + addChild() calls on a single frame.
+  starPool.prewarm(290, tex.circle);
+  cloudPool.prewarm(16, tex.bgCloud);
+  plainsGlowPool.prewarm(48, tex.softGlow);
+  beatRingPool.prewarm(48, tex.dashedRing);
+  floatingTextPool.prewarm(16, Texture.WHITE);
 
   world.addChild(
     starPool.container,
@@ -452,52 +487,67 @@ export async function createPixiRenderer(
 
   // Screen-space foreground & post overlays
   const fgCloudPool = new SpritePool();
+  fgCloudPool.prewarm(20, tex.fgCloud);
   const fgCloudGfx = new Graphics();
   const screenClicksGfx = new Graphics();
   const flashSprite = new Sprite(Texture.WHITE);
   const vignetteSprite = new Sprite(tex.vignette);
   stage.addChild(fgCloudPool.container, fgCloudGfx, screenClicksGfx, flashSprite, vignetteSprite);
 
-  // Cached bird geometry key so bird Graphics only rebuilds when size/theme/golden changes
-  let lastBirdKey = '';
+  // Cached bird radius so bird geometry only rebuilds on viewport resize;
+  // theme/golden colors update purely via GPU .tint with zero re-tessellation!
+  let lastBirdRKey = '';
 
   function ensureBirdGeometry(r: number, golden: boolean, CI: ThemeInts): void {
-    const key = `${r.toFixed(2)}|${golden ? 1 : 0}|${CI.accent}|${CI.onAccent}|${CI.sky}|${CI.text}|${CI.warning}|${CI.danger}`;
-    if (key === lastBirdKey) return;
-    lastBirdKey = key;
+    const rKey = r.toFixed(2);
+    if (rKey !== lastBirdRKey) {
+      lastBirdRKey = rKey;
 
-    const bodyColor = golden ? CI.warning : CI.accent;
-    const wingColor = golden ? CI.accent : CI.onAccent;
+      birdBodyGfx.clear();
+      birdBodyGfx
+        .poly([-r * 1.05, 0, -r * 1.65, -r * 0.35, -r * 1.55, r * 0.3])
+        .fill({ color: 0xffffff });
+      birdBodyGfx.ellipse(0, 0, r * 1.22, r).fill({ color: 0xffffff });
 
-    // Main body
-    birdBodyGfx.clear();
-    birdBodyGfx
-      .poly([-r * 1.05, 0, -r * 1.65, -r * 0.35, -r * 1.55, r * 0.3])
-      .fill({ color: bodyColor });
-    birdBodyGfx.ellipse(0, 0, r * 1.22, r).fill({ color: bodyColor });
-    birdBodyGfx
-      .ellipse(r * 0.18, r * 0.38, r * 0.78, r * 0.48)
-      .fill({ color: CI.onAccent, alpha: 0.28 });
-    birdBodyGfx.circle(r * 0.5, -r * 0.36, r * 0.3).fill({ color: CI.sky });
-    birdBodyGfx.circle(r * 0.57, -r * 0.36, r * 0.14).fill({ color: CI.text });
-    birdBodyGfx
-      .poly([r * 1.02, -r * 0.08, r * 1.62, r * 0.1, r * 0.98, r * 0.3])
-      .fill({ color: golden ? CI.danger : CI.warning });
+      birdBellyGfx.clear();
+      birdBellyGfx
+        .ellipse(r * 0.18, r * 0.38, r * 0.78, r * 0.48)
+        .fill({ color: 0xffffff, alpha: 0.28 });
 
-    // Wing (pivoted at (-r * 0.12, r * 0.06))
-    birdWingGfx.clear();
-    birdWingGfx.position.set(-r * 0.12, r * 0.06);
-    birdWingGfx.ellipse(0, 0, r * 0.72, r * 0.4).fill({ color: wingColor });
+      birdEyeWhiteGfx.clear();
+      birdEyeWhiteGfx.circle(r * 0.5, -r * 0.36, r * 0.3).fill({ color: 0xffffff });
 
-    // Solid silhouette for impact flash & chroma ghosts
-    const drawSilhouette = (g: Graphics, col: number): void => {
-      g.clear();
-      g.poly([-r * 1.05, 0, -r * 1.65, -r * 0.35, -r * 1.55, r * 0.3]).fill({ color: col });
-      g.ellipse(0, 0, r * 1.22, r).fill({ color: col });
-    };
-    drawSilhouette(birdFlashGfx, CI.onAccent);
-    drawSilhouette(chromaRedGfx, CI.danger);
-    drawSilhouette(chromaBlueGfx, CI.accent);
+      birdPupilGfx.clear();
+      birdPupilGfx.circle(r * 0.57, -r * 0.36, r * 0.14).fill({ color: 0xffffff });
+
+      birdBeakGfx.clear();
+      birdBeakGfx
+        .poly([r * 1.02, -r * 0.08, r * 1.62, r * 0.1, r * 0.98, r * 0.3])
+        .fill({ color: 0xffffff });
+
+      birdWingGfx.clear();
+      birdWingGfx.position.set(-r * 0.12, r * 0.06);
+      birdWingGfx.ellipse(0, 0, r * 0.72, r * 0.4).fill({ color: 0xffffff });
+
+      const drawWhiteSilhouette = (g: Graphics): void => {
+        g.clear();
+        g.poly([-r * 1.05, 0, -r * 1.65, -r * 0.35, -r * 1.55, r * 0.3]).fill({ color: 0xffffff });
+        g.ellipse(0, 0, r * 1.22, r).fill({ color: 0xffffff });
+      };
+      drawWhiteSilhouette(birdFlashGfx);
+      drawWhiteSilhouette(chromaRedGfx);
+      drawWhiteSilhouette(chromaBlueGfx);
+    }
+
+    birdBodyGfx.tint = golden ? CI.warning : CI.accent;
+    birdWingGfx.tint = golden ? CI.accent : CI.onAccent;
+    birdBellyGfx.tint = CI.onAccent;
+    birdEyeWhiteGfx.tint = CI.sky;
+    birdPupilGfx.tint = CI.text;
+    birdBeakGfx.tint = golden ? CI.danger : CI.warning;
+    birdFlashGfx.tint = CI.onAccent;
+    chromaRedGfx.tint = CI.danger;
+    chromaBlueGfx.tint = CI.accent;
   }
 
   function addGlowSprite(
