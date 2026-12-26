@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 玩法与校准指南
+    url: https://github.com/LittleArray/music-birds/blob/main/docs/gameplay-guide.md
+    about: 查阅 10,000 分制、判定窗口、TAS/AUTO 模式与延迟校准说明
+  - name: 乐谱 JSON 格式规范
+    url: https://github.com/LittleArray/music-birds/blob/main/docs/beatmap-format.md
+    about: 查阅 taps/sections、镜头事件与分段音效编写规范

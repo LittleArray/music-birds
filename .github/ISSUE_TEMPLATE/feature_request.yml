@@ -1,0 +1,26 @@
+name: 功能建议
+description: 提出新功能、玩法改进、主题配色或交互优化建议
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 背景与需求
+      description: 你希望解决什么痛点或增加什么体验？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述你理想中的交互、效果或配置方式。
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案或参考（可选）
+      description: 如有其他音游或工具的参考体验，欢迎补充。

@@ -150,14 +150,16 @@ export function buildLevel(
   const gravity = BASE_GRAVITY;
   const clampedRatio = Math.max(0.36, Math.min(0.52, ratio));
   const flap = -0.5 * gravity * clampedRatio;
+  const introLaunchT = Math.max(0, taps[0] - clampedRatio);
   const yStart = 0.45;
-  const vyStart = flap;
+  const vyStart = introLaunchT > 1e-6 ? 0 : flap;
 
   const path: PathPoint[] = [{ t: 0, y: yStart }];
   let y = yStart;
   let vy = vyStart;
   let t = 0;
   let ti = 0;
+  let introLaunched = introLaunchT <= 1e-6;
 
   let minPathY = yStart;
   let maxPathY = yStart;
@@ -166,8 +168,19 @@ export function buildLevel(
       vy = flap;
       ti++;
     }
-    vy = Math.min(vy + gravity * STEP, MAXFALL);
-    y += vy * STEP;
+    if (!introLaunched) {
+      if (t + 1e-12 >= introLaunchT) {
+        introLaunched = true;
+        vy = flap;
+        vy = Math.min(vy + gravity * STEP, MAXFALL);
+        y += vy * STEP;
+      } else {
+        vy = 0;
+      }
+    } else {
+      vy = Math.min(vy + gravity * STEP, MAXFALL);
+      y += vy * STEP;
+    }
     t += STEP;
     if (y < minPathY) minPathY = y;
     if (y > maxPathY) maxPathY = y;
@@ -231,6 +244,7 @@ export function buildLevel(
     pipes: makePipes(path, taps, N),
     yStart,
     vyStart,
+    introLaunchT,
     baseY,
     peakY,
     endT,

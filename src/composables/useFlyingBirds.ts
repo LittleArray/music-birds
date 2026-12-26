@@ -86,11 +86,11 @@ import type {
   HitSoundPreference,
   JudgeMode,
   OverlayState,
-  Pipe,
   ResultSummary,
   SimulationState,
   ThemeColors,
   ThemeId,
+  TrackListItem,
   TrackRecord,
 } from '../game/types';
 
@@ -102,7 +102,8 @@ export function useFlyingBirds(
   const mode = ref<GameMode>('ready');
   const score = ref(0);
   const combo = ref(0);
-  const best = ref(Math.max(0, parseInt(storage.get('bestScore', '0'), 10) || 0));
+  const best = ref(0);
+  const bestScoreVersion = ref(0);
   const muted = ref(storage.get('mute', '0') === '1');
   const readStoredVolume = (key: string, fallback: number): number => {
     const raw = storage.get(key, '');
@@ -166,34 +167,105 @@ export function useFlyingBirds(
   );
   const activePresetId = ref<string>('nanatsukaze');
   const customBeatmap = ref<Beatmap | null>(null);
-  const customAudioName = ref<string>('');
-  let customAudioObjectUrl: string | null = null;
+  const presetBeatmapOverrides = ref<Record<string, Beatmap>>({});
+  const presetAudioOverrides = ref<Record<string, { url: string; name: string }>>({});
+  const previewingTrackId = ref<string | null>(null);
+  let previewAudio: HTMLAudioElement | null = null;
 
-  const activeBeatmap = computed<Beatmap>(() => {
+  const customAudioName = computed(
+    () => presetAudioOverrides.value[activePresetId.value]?.name ?? '',
+  );
+
+  function resolveBeatmapForId(trackId: string): Beatmap {
     let base: Beatmap;
-    if (activePresetId.value === 'custom' && customBeatmap.value) {
+    if (trackId === 'custom' && customBeatmap.value) {
       base = customBeatmap.value;
     } else {
-      const found = PRESET_BEATMAPS.find((p) => p.id === activePresetId.value);
-      base = found ? found.beatmap : getActiveBeatmap();
+      const found = PRESET_BEATMAPS.find((p) => p.id === trackId);
+      const original = found ? found.beatmap : getActiveBeatmap();
+      const override = presetBeatmapOverrides.value[trackId];
+      if (override) {
+        base = override.audioUrl ? override : { ...override, audioUrl: original.audioUrl };
+      } else {
+        base = original;
+      }
     }
-    if (customAudioObjectUrl) {
-      return { ...base, audioUrl: customAudioObjectUrl };
+    const audioOverride = presetAudioOverrides.value[trackId];
+    if (audioOverride) {
+      return { ...base, audioUrl: audioOverride.url };
     }
     return base;
+  }
+
+  function bestScoreStorageKey(trackId = activePresetId.value, title?: string): string {
+    if (trackId === 'custom') {
+      const t = title ?? customBeatmap.value?.title ?? activeBeatmap.value.title ?? '自定义乐谱';
+      return `bestScore:custom:${t}`;
+    }
+    return `bestScore:${trackId}`;
+  }
+
+  function readTrackBestScore(trackId: string, title?: string): number {
+    const raw = storage.get(bestScoreStorageKey(trackId, title), '0');
+    return Math.max(0, parseInt(raw, 10) || 0);
+  }
+
+  const activeBeatmap = computed<Beatmap>(() => resolveBeatmapForId(activePresetId.value));
+
+  const trackList = computed<TrackListItem[]>(() => {
+    void bestScoreVersion.value;
+    const items: TrackListItem[] = PRESET_BEATMAPS.map((preset) => {
+      const resolved = resolveBeatmapForId(preset.id);
+      const beatmapOverride = presetBeatmapOverrides.value[preset.id];
+      const audioOverride = presetAudioOverrides.value[preset.id];
+      const label = beatmapOverride?.title?.trim()
+        ? `${beatmapOverride.title.trim()}（已换谱）`
+        : preset.label;
+      return {
+        id: preset.id,
+        label,
+        beatCount: countBeatmapTaps(resolved),
+        bpm: resolved.bpm,
+        hasAudio: Boolean(resolved.audioUrl),
+        audioName: audioOverride?.name ?? '',
+        hasCustomBeatmap: Boolean(beatmapOverride),
+        hasCustomAudio: Boolean(audioOverride),
+        bestScore: readTrackBestScore(preset.id),
+      };
+    });
+
+    if (customBeatmap.value) {
+      const resolved = resolveBeatmapForId('custom');
+      const audioOverride = presetAudioOverrides.value.custom;
+      const customTitle = customBeatmap.value.title?.trim() || '自定义乐谱';
+      items.push({
+        id: 'custom',
+        label: `自定义：${customTitle}`,
+        beatCount: countBeatmapTaps(resolved),
+        bpm: resolved.bpm,
+        hasAudio: Boolean(resolved.audioUrl),
+        audioName: audioOverride?.name ?? '',
+        hasCustomBeatmap: false,
+        hasCustomAudio: Boolean(audioOverride),
+        bestScore: readTrackBestScore('custom', customTitle),
+      });
+    }
+
+    return items;
   });
 
   const activeTrackInfo = computed(() => {
     const bm = activeBeatmap.value;
     const rawTitle = bm.title?.trim() || '';
+    const audioOverride = presetAudioOverrides.value[activePresetId.value];
     return {
       title: rawTitle || '未命名乐谱',
       rawTitle,
       bpm: bm.bpm,
       beatCount: countBeatmapTaps(bm),
       hasAudio: Boolean(bm.audioUrl),
-      audioLabel: customAudioObjectUrl
-        ? `本地音频：${customAudioName.value || '已导入'}`
+      audioLabel: audioOverride
+        ? `本地音频：${audioOverride.name || '已导入'}`
         : bm.audioUrl
           ? '内置音频'
           : '无音频（仅音效）',
@@ -209,7 +281,9 @@ export function useFlyingBirds(
   const overlayLockSec = ref(0);
   let overlayLockTimer = 0;
 
-  const bestHud = computed(() => Math.max(best.value, score.value));
+  const bestHud = computed(() =>
+    autoPlay.value ? best.value : Math.max(best.value, score.value),
+  );
   const hudVisible = computed(
     () => mode.value === 'play' || mode.value === 'paused' || mode.value === 'resume',
   );
@@ -235,6 +309,7 @@ export function useFlyingBirds(
   let bloomTimer = 0;
   let reducedMotion = false;
   let resumeBgmStarted = false;
+  let beatScoreSum = 0;
 
   const sim: SimulationState = {
     mode: 'ready',
@@ -343,6 +418,10 @@ export function useFlyingBirds(
     return `record:${activePresetId.value}`;
   }
 
+  function loadTrackBest(): void {
+    best.value = readTrackBestScore(activePresetId.value, activeBeatmap.value.title);
+  }
+
   function loadTrackRecord(): void {
     const raw = storage.get(recordStorageKey(), '');
     if (!raw) {
@@ -434,6 +513,7 @@ export function useFlyingBirds(
     sim.score = 0;
     sim.beatResults = sim.level ? Array(sim.level.N).fill(null) : [];
     sim.beatScores = sim.level ? Array(sim.level.N).fill(0) : [];
+    beatScoreSum = 0;
     sim.stats = createJudgeStats();
     sim.tooEarlyStreak = 0;
     sim.snapOffset = 0;
@@ -448,6 +528,7 @@ export function useFlyingBirds(
     recentHitDeltas.value = [];
     totalSec.value = sim.level ? Math.max(0, Math.round(sim.level.endT)) : 0;
     results.value = null;
+    loadTrackBest();
     loadTrackRecord();
     syncThemeColors(0, false);
   }
@@ -475,6 +556,58 @@ export function useFlyingBirds(
     draw();
   }
 
+  function stopPreviewAudio(): void {
+    if (previewAudio) {
+      previewAudio.pause();
+      previewAudio.onended = null;
+      previewAudio.onerror = null;
+      previewAudio.src = '';
+      previewAudio = null;
+    }
+    previewingTrackId.value = null;
+  }
+
+  function togglePreviewTrack(trackId: string): void {
+    if (previewingTrackId.value === trackId) {
+      stopPreviewAudio();
+      return;
+    }
+    stopPreviewAudio();
+    const bm = resolveBeatmapForId(trackId);
+    if (!bm.audioUrl) {
+      showToast('该曲目暂无音频，可先点击「换音频」导入');
+      return;
+    }
+    sound.unlock();
+    const audio = new Audio(bm.audioUrl);
+    audio.muted = muted.value;
+    audio.volume = clamp(bgmVolume.value / 100, 0, 1);
+    audio.onended = () => {
+      if (previewAudio === audio) {
+        previewingTrackId.value = null;
+        previewAudio = null;
+      }
+    };
+    audio.onerror = () => {
+      if (previewAudio === audio) {
+        stopPreviewAudio();
+        showToast('音频加载失败，无法试听');
+      }
+    };
+    previewAudio = audio;
+    previewingTrackId.value = trackId;
+    void audio.play().catch(() => {
+      if (previewAudio === audio) {
+        stopPreviewAudio();
+        showToast('试听播放被浏览器阻止，请重试');
+      }
+    });
+  }
+
+  function persistPresetBeatmapOverrides(): void {
+    storage.set('presetBeatmapOverrides', JSON.stringify(presetBeatmapOverrides.value));
+  }
+
   function openSettings(): void {
     if (sim.mode === 'play' || sim.mode === 'resume') {
       pauseGame();
@@ -483,6 +616,7 @@ export function useFlyingBirds(
   }
 
   function closeSettings(): void {
+    stopPreviewAudio();
     settingsOpen.value = false;
   }
 
@@ -508,30 +642,112 @@ export function useFlyingBirds(
     return { ok: true };
   }
 
-  function importAudioFile(file: File): void {
-    if (customAudioObjectUrl) {
-      URL.revokeObjectURL(customAudioObjectUrl);
+  function replaceTrackBeatmap(
+    trackId: string,
+    rawText: string,
+    fallbackTitle?: string,
+  ): { ok: boolean; error?: string } {
+    if (trackId === 'custom') {
+      return importBeatmapText(rawText, fallbackTitle);
     }
-    customAudioObjectUrl = URL.createObjectURL(file);
-    customAudioName.value = file.name;
-    sound.prepareBgm(customAudioObjectUrl);
-    if (sim.mode === 'ready' || sim.mode === 'over') {
+    const preset = PRESET_BEATMAPS.find((p) => p.id === trackId);
+    if (!preset) {
+      return { ok: false, error: '未找到目标曲目' };
+    }
+    const parsed = parseBeatmapJson(rawText, fallbackTitle || preset.beatmap.title || preset.label);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error };
+    }
+    const nextBeatmap: Beatmap = parsed.beatmap.audioUrl
+      ? parsed.beatmap
+      : { ...parsed.beatmap, audioUrl: preset.beatmap.audioUrl };
+    presetBeatmapOverrides.value = {
+      ...presetBeatmapOverrides.value,
+      [trackId]: nextBeatmap,
+    };
+    persistPresetBeatmapOverrides();
+    if (activePresetId.value === trackId) {
       refreshReadyState();
     }
-    showToast(`已导入音频：${file.name}`);
+    showToast(`已更换谱子：${nextBeatmap.title || preset.label}（${parsed.beatCount} 拍）`);
+    return { ok: true };
+  }
+
+  function replaceTrackAudio(trackId: string, file: File): void {
+    const prev = presetAudioOverrides.value[trackId];
+    if (prev) {
+      URL.revokeObjectURL(prev.url);
+    }
+    const url = URL.createObjectURL(file);
+    presetAudioOverrides.value = {
+      ...presetAudioOverrides.value,
+      [trackId]: { url, name: file.name },
+    };
+    if (previewingTrackId.value === trackId) {
+      stopPreviewAudio();
+    }
+    if (activePresetId.value === trackId) {
+      sound.prepareBgm(url);
+      if (sim.mode === 'ready' || sim.mode === 'over') {
+        refreshReadyState();
+      }
+    }
+    showToast(`已更换音频：${file.name}`);
+  }
+
+  function clearTrackAudio(trackId: string): void {
+    const prev = presetAudioOverrides.value[trackId];
+    if (!prev) return;
+    URL.revokeObjectURL(prev.url);
+    const next = { ...presetAudioOverrides.value };
+    delete next[trackId];
+    presetAudioOverrides.value = next;
+    if (previewingTrackId.value === trackId) {
+      stopPreviewAudio();
+    }
+    if (activePresetId.value === trackId) {
+      sound.stopBgm();
+      if (sim.mode === 'ready' || sim.mode === 'over') {
+        refreshReadyState();
+      }
+    }
+    showToast('已清除自定义音频');
+  }
+
+  function resetTrackCustomization(trackId: string): void {
+    let changed = false;
+    if (presetBeatmapOverrides.value[trackId]) {
+      const nextBm = { ...presetBeatmapOverrides.value };
+      delete nextBm[trackId];
+      presetBeatmapOverrides.value = nextBm;
+      persistPresetBeatmapOverrides();
+      changed = true;
+    }
+    const prevAudio = presetAudioOverrides.value[trackId];
+    if (prevAudio) {
+      URL.revokeObjectURL(prevAudio.url);
+      const nextAudio = { ...presetAudioOverrides.value };
+      delete nextAudio[trackId];
+      presetAudioOverrides.value = nextAudio;
+      changed = true;
+    }
+    if (!changed) return;
+    if (previewingTrackId.value === trackId) {
+      stopPreviewAudio();
+    }
+    if (activePresetId.value === trackId) {
+      sound.stopBgm();
+      refreshReadyState();
+    }
+    showToast('已还原默认谱子与音频');
+  }
+
+  function importAudioFile(file: File): void {
+    replaceTrackAudio(activePresetId.value, file);
   }
 
   function clearCustomAudio(): void {
-    if (customAudioObjectUrl) {
-      URL.revokeObjectURL(customAudioObjectUrl);
-      customAudioObjectUrl = null;
-    }
-    customAudioName.value = '';
-    sound.stopBgm();
-    if (sim.mode === 'ready' || sim.mode === 'over') {
-      refreshReadyState();
-    }
-    showToast('已清除自定义音频');
+    clearTrackAudio(activePresetId.value);
   }
 
   function resetOffset(): void {
@@ -649,10 +865,6 @@ export function useFlyingBirds(
     }
   }
 
-  function pipeOverlap(pipe: Pipe, song: number): boolean {
-    return Math.abs(SPEED_H * (pipe.t - song)) < PIPE_W_H / 2 + HR_H;
-  }
-
   function addClick(origin: { x: number; y: number } | null): void {
     const b = sim.bird;
     const isScreen = Boolean(origin && Number.isFinite(origin.x) && Number.isFinite(origin.y));
@@ -669,14 +881,16 @@ export function useFlyingBirds(
     pulseBloom();
   }
 
+  function setBeatScore(idx: number, val: number): void {
+    const prev = sim.beatScores[idx] ?? 0;
+    sim.beatScores[idx] = val;
+    beatScoreSum += val - prev;
+  }
+
   function computeCurrentScore(): number {
     const lv = sim.level;
     if (!lv || lv.N <= 0) return 0;
-    let sum = 0;
-    for (let i = 0; i < sim.beatScores.length; i++) {
-      sum += sim.beatScores[i];
-    }
-    const effective = Math.max(0, sum - sim.stats.tooEarly * 0.25);
+    const effective = Math.max(0, beatScoreSum - sim.stats.tooEarly * 0.25);
     return Math.min(MAX_SCORE, Math.round((effective / lv.N) * MAX_SCORE));
   }
 
@@ -703,7 +917,8 @@ export function useFlyingBirds(
   function updateBestRecord(): boolean {
     if (sim.score > best.value) {
       best.value = sim.score;
-      storage.set('bestScore', best.value);
+      storage.set(bestScoreStorageKey(), best.value);
+      bestScoreVersion.value += 1;
       return true;
     }
     return false;
@@ -827,7 +1042,7 @@ export function useFlyingBirds(
     addTrauma(sim.camera, 0.35);
 
     const winTip = summary.autoPlay
-      ? `AUTO 自动演示完成 · 共 ${sim.level.N} 拍（不计入最高分与记录）`
+      ? `AUTO 自动演示完成 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 共 ${sim.level.N} 拍（不计入最高分与记录）`
       : summary.assisted
         ? `TAS 辅助通关 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 自动补拍 ${summary.autoHits} 拍不计分${scoreRecord ? ' · 新高分' : ''}`
         : `整首 ${sim.level.N} 拍全部对上 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 最高连击 ${sim.fx.maxCombo}${summary.newRecord || scoreRecord ? ' · 新纪录' : ''}`;
@@ -884,11 +1099,17 @@ export function useFlyingBirds(
     const judgment = classifyHit(deltaSec);
     if (isAuto) {
       sim.autoHits += 1;
-      // TAS 自动补拍不计分，保证开启与关闭 TAS 的得分完全可比
-      sim.beatScores[i] = 0;
+      if (sim.autoPlay) {
+        // AUTO 自动演示模式实时计分并统计判定
+        recordJudgment(sim.stats, judgment);
+        setBeatScore(i, ACC_WEIGHTS[judgment]);
+      } else {
+        // TAS 自动补拍不计分，保证开启与关闭 TAS 的得分完全可比
+        setBeatScore(i, 0);
+      }
     } else {
       recordJudgment(sim.stats, judgment);
-      sim.beatScores[i] = ACC_WEIGHTS[judgment];
+      setBeatScore(i, ACC_WEIGHTS[judgment]);
       recordHitDelta(sim.stats, deltaSec);
       const deltaMs = Math.round(deltaSec * 1000);
       recentHitDeltas.value = [...recentHitDeltas.value.slice(-15), deltaMs];
@@ -1028,6 +1249,7 @@ export function useFlyingBirds(
   }
 
   function startGame(): void {
+    stopPreviewAudio();
     buildAndUseLevel();
     if (!sim.level) return;
     setMode('prep');
@@ -1052,6 +1274,7 @@ export function useFlyingBirds(
     sim.stats = createJudgeStats();
     sim.beatResults = Array(sim.level.N).fill(null);
     sim.beatScores = Array(sim.level.N).fill(0);
+    beatScoreSum = 0;
     sim.tooEarlyStreak = 0;
     sim.snapOffset = 0;
     sim.lastCheckpoint = -1;
@@ -1138,7 +1361,7 @@ export function useFlyingBirds(
     }
     for (let i = k + 1; i < sim.beatResults.length; i++) {
       sim.beatResults[i] = null;
-      sim.beatScores[i] = 0;
+      setBeatScore(i, 0);
     }
     sim.score = computeCurrentScore();
     score.value = sim.score;
@@ -1170,11 +1393,11 @@ export function useFlyingBirds(
     startLoop();
   }
 
-  function finishResumePhase(): void {
+  function finishResumePhase(overshootSec = 0): void {
     if (sim.mode !== 'resume') return;
     setMode('play');
     sim.prepLeft = 0;
-    sim.acc = 0;
+    sim.acc = clamp(overshootSec, 0, 0.05 * sim.speed);
     countdownVisible.value = false;
     if (!resumeBgmStarted) {
       sound.resumeBgm(sim.song);
@@ -1218,9 +1441,16 @@ export function useFlyingBirds(
 
   function updateResume(dt: number): void {
     sim.time += dt;
-    sim.prepLeft -= dt;
     sim.bird.wing += dt * 9;
     updateClouds(dt, 0.5);
+
+    const bgmT = resumeBgmStarted ? sound.getBgmTime() : null;
+    if (bgmT !== null) {
+      // 倒计时直接锁定权威音频时钟，消除暂停/继续时的帧抖动与累积偏移
+      sim.prepLeft = (sim.song - bgmT) / sim.speed;
+    } else {
+      sim.prepLeft -= dt;
+    }
 
     // 若暂停点在歌曲前 3 秒内，等到剩余倒计时（按倍速换算）与当前歌曲进度对齐时再从 0s 切入 BGM
     if (!resumeBgmStarted && sim.prepLeft * sim.speed <= sim.song) {
@@ -1234,7 +1464,10 @@ export function useFlyingBirds(
       punchZoom(sim.camera, 0.22);
       sim.fx.beatPulse = 0.55;
     }
-    if (sim.prepLeft <= 0) finishResumePhase();
+    if (sim.prepLeft <= 0) {
+      const overshoot = bgmT !== null ? Math.max(0, bgmT - sim.song) : 0;
+      finishResumePhase(overshoot);
+    }
   }
 
   function updatePlayStep(): void {
@@ -1269,8 +1502,23 @@ export function useFlyingBirds(
       }
     }
 
-    b.vy = Math.min(b.vy + lv.gravity * dt, MAXFALL);
-    b.y += b.vy * dt;
+    if (sim.nextBeat === 0 && lv.introLaunchT > 1e-6 && sim.song < lv.introLaunchT - 1e-12) {
+      // 长前奏阶段保持水平巡航，到 introLaunchT 自动起跳划出标准弧线落入第一拍
+      b.vy = 0;
+      b.y = lv.yStart;
+    } else {
+      if (
+        sim.nextBeat === 0 &&
+        lv.introLaunchT > 1e-6 &&
+        sim.song - dt < lv.introLaunchT - 1e-12 &&
+        sim.song >= lv.introLaunchT - 1e-12
+      ) {
+        b.vy = lv.flap;
+        b.wing = 0;
+      }
+      b.vy = Math.min(b.vy + lv.gravity * dt, MAXFALL);
+      b.y += b.vy * dt;
+    }
     if (sim.snapOffset !== 0) {
       const keep = Math.exp(-dt / SNAP_TAU);
       const next = sim.snapOffset * keep;
@@ -1317,33 +1565,37 @@ export function useFlyingBirds(
       }
     }
 
-    for (const pipe of lv.pipes) {
-      if (pipe.clearFlash && pipe.clearFlash > 0) {
-        pipe.clearFlash = Math.max(0, pipe.clearFlash - dt * 2.8);
-      }
-      if (!pipeOverlap(pipe, song)) continue;
-      if (!invincible && (b.y - HR_H < pipe.gapTop || b.y + HR_H > pipe.gapBottom)) {
-        die('pipe');
-        return;
-      }
-    }
-
-    // 管道通过时的视觉与镜头反馈（计分统一按总分 10000 拍点得分计算）
+    // 管道碰撞与通过检测合并为单次遍历，超出当前窗口提前终止
     const birdXPx = width * BIRD_X_W;
     const pipeHalfPx = (height * PIPE_W_H) / 2;
     const birdRadPx = height * HR_H;
-    for (const pipe of lv.pipes) {
-      if (pipe.cleared) continue;
-      const cx = birdXPx + SPEED_H * (pipe.t - song) * height;
-      if (cx + pipeHalfPx < birdXPx - birdRadPx) {
-        pipe.cleared = true;
-        pipe.clearFlash = 1;
+    const speedPx = SPEED_H * height;
+    const overlapHalfT = (PIPE_W_H / 2 + HR_H) / SPEED_H;
+    for (let i = 0; i < lv.pipes.length; i++) {
+      const pipe = lv.pipes[i];
+      const dtPipe = pipe.t - song;
+      if (dtPipe > overlapHalfT + 0.25) break;
+      if (pipe.clearFlash && pipe.clearFlash > 0) {
+        pipe.clearFlash = Math.max(0, pipe.clearFlash - dt * 2.8);
+      }
+      if (!invincible && Math.abs(dtPipe) < overlapHalfT) {
+        if (b.y - HR_H < pipe.gapTop || b.y + HR_H > pipe.gapBottom) {
+          die('pipe');
+          return;
+        }
+      }
+      if (!pipe.cleared && dtPipe < 0) {
+        const cx = birdXPx + speedPx * dtPipe;
+        if (cx + pipeHalfPx < birdXPx - birdRadPx) {
+          pipe.cleared = true;
+          pipe.clearFlash = 1;
 
-        // Pipe-clear camera & particle feedback
-        const gapMidY = ((pipe.gapTop + pipe.gapBottom) * 0.5 - sim.camY) * height;
-        spawnPipeClearBurst(sim.fx, birdXPx, gapMidY, height * R_H);
-        punchZoom(sim.camera, 0.2);
-        addTrauma(sim.camera, 0.14);
+          // Pipe-clear camera & particle feedback
+          const gapMidY = ((pipe.gapTop + pipe.gapBottom) * 0.5 - sim.camY) * height;
+          spawnPipeClearBurst(sim.fx, birdXPx, gapMidY, height * R_H);
+          punchZoom(sim.camera, 0.2);
+          addTrauma(sim.camera, 0.14);
+        }
       }
     }
 
@@ -1435,8 +1687,8 @@ export function useFlyingBirds(
       const bgmT = sound.getBgmTime();
       if (bgmT !== null) {
         const drift = bgmT - (sim.song + sim.acc);
-        if (Math.abs(drift) > 0.008 && Math.abs(drift) < 0.8) {
-          const correction = clamp(drift * 0.35, -stepDelta * 0.55, 0.05);
+        if (Math.abs(drift) > 0.002 && Math.abs(drift) < 0.8) {
+          const correction = clamp(drift * 0.4, -stepDelta * 0.6, 0.05);
           stepDelta = Math.max(0, stepDelta + correction);
         }
       }
@@ -1530,7 +1782,7 @@ export function useFlyingBirds(
       if (absD <= HIT_WINDOW) {
         const nextAfter = lv.beats[sim.nextBeat + 1];
         if (d > 0 && nextAfter && Math.abs(sim.song - nextAfter.t) < absD) {
-          sim.beatScores[sim.nextBeat] = 0;
+          setBeatScore(sim.nextBeat, 0);
           sim.nextBeat += 1;
           addClick(origin);
           hitBeat(sim.nextBeat, sim.song - nextAfter.t, false, true);
@@ -1631,12 +1883,13 @@ export function useFlyingBirds(
       sim.usedAuto = true;
     }
     storage.set('autoPlay', autoPlay.value ? '1' : '0');
-    showToast(autoPlay.value ? 'AUTO 自动演示已开启（不计入成绩）' : 'AUTO 自动演示已关闭');
+    showToast(autoPlay.value ? 'AUTO 自动演示已开启（实时计分，不计入最高分）' : 'AUTO 自动演示已关闭');
   }
 
   function toggleSound(): void {
     muted.value = !muted.value;
     sound.setMuted(muted.value);
+    if (previewAudio) previewAudio.muted = muted.value;
     storage.set('mute', muted.value ? '1' : '0');
     if (!muted.value) previewHitSound();
   }
@@ -1646,6 +1899,7 @@ export function useFlyingBirds(
     bgmVolume.value = v;
     storage.set('bgmVolume', v);
     sound.setBgmVolume(v / 100);
+    if (previewAudio) previewAudio.volume = v / 100;
   }
 
   function setSfxVolume(vol: number): void {
@@ -1809,12 +2063,31 @@ export function useFlyingBirds(
       draw();
     });
 
-    // Restore persisted custom beatmap & preset selection if available
+    // Restore persisted custom beatmap, per-song beatmap overrides & preset selection if available
     const savedCustom = storage.get('customBeatmap', '');
     if (savedCustom) {
       const parsed = parseBeatmapJson(savedCustom);
       if (parsed.ok) {
         customBeatmap.value = parsed.beatmap;
+      }
+    }
+    const savedOverrides = storage.get('presetBeatmapOverrides', '');
+    if (savedOverrides) {
+      try {
+        const rawMap = JSON.parse(savedOverrides) as Record<string, unknown>;
+        if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+          const restored: Record<string, Beatmap> = {};
+          for (const [id, val] of Object.entries(rawMap)) {
+            if (!PRESET_BEATMAPS.some((p) => p.id === id)) continue;
+            const parsed = parseBeatmapJson(JSON.stringify(val));
+            if (parsed.ok) {
+              restored[id] = parsed.beatmap;
+            }
+          }
+          presetBeatmapOverrides.value = restored;
+        }
+      } catch {
+        // Ignore malformed overrides
       }
     }
     const savedPreset = storage.get('presetId', 'nanatsukaze');
@@ -1842,10 +2115,11 @@ export function useFlyingBirds(
   onUnmounted(() => {
     stopLoop();
     sound.stopBgm();
-    if (customAudioObjectUrl) {
-      URL.revokeObjectURL(customAudioObjectUrl);
-      customAudioObjectUrl = null;
+    stopPreviewAudio();
+    for (const item of Object.values(presetAudioOverrides.value)) {
+      URL.revokeObjectURL(item.url);
     }
+    presetAudioOverrides.value = {};
     window.clearTimeout(toastTimer);
     window.clearTimeout(bloomTimer);
     clearOverlayLock();
@@ -1895,6 +2169,8 @@ export function useFlyingBirds(
     customBeatmap,
     customAudioName,
     activeTrackInfo,
+    trackList,
+    previewingTrackId,
     handleStagePointerDown,
     handleStartButtonClick,
     continueFromCheckpoint,
@@ -1920,5 +2196,9 @@ export function useFlyingBirds(
     importBeatmapText,
     importAudioFile,
     clearCustomAudio,
+    replaceTrackBeatmap,
+    replaceTrackAudio,
+    resetTrackCustomization,
+    togglePreviewTrack,
   };
 }
