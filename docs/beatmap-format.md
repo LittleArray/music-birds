@@ -54,6 +54,7 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 | `taps` | `number[]` | 二选一 | 拍点时间戳数组（单位：**秒**，必须为非负数字，导入时会自动升序排序） |
 | `sections` | `Section[]` | 二选一 | BPM 分段数组，每项为 `{ "bpm": number, "beats": number }` |
 | `events` | `CameraEvent[]` | 否 | 镜头演出事件数组，可在指定时刻触发大范围缩放、旋转（含 360° 桶滚）、平移、震屏、色散与闪屏 |
+| `beatTexts` | `BeatText[]` | 否 | 拍点文字数组，可按拍子序号（`beat`）或时间戳（`t`）在指定拍点上方或下方显示自定义文字 |
 
 ### `sections` 单项校验规则
 
@@ -149,6 +150,32 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
     { "sound": "snare", "from": 30.3, "to": 33.2 },
     { "sound": "clap", "fromBeat": 120, "toBeat": 180 },
     { "sound": "bell", "from": 152.0 }
+  ]
+}
+```
+
+---
+
+## 拍点文字（`beatTexts`）
+
+乐谱可通过 `beatTexts` 为特定拍点绑定随轨道移动的自定义文字（如歌词提示、段落标记、`READY / DROP / FINISH` 等）。文字自带主题底色描边、当前拍微脉冲高亮，经过后柔和淡出，并会在下方放置时自动避让检查点云朵。
+
+| 字段 | 类型 | 必填 | 默认值 | 范围 / 可选值 | 说明 |
+| --- | --- | --- | --- | --- | --- |
+| `text` | `string` | 是 | — | 非空字符串 | 显示在该拍点处的文字内容 |
+| `beat` | `number` | 二选一 | — | `>= 0` 整数 | 0-based 拍子序号（同时提供 `beat` 与 `t` 时优先使用 `beat`） |
+| `t` | `number` | 二选一 | — | `>= 0`（秒） | 目标时间戳（自动叠加 `offset` 与延迟偏移，吸附到最近的拍点） |
+| `color` | `BeatTextColor` | 否 | `"text"` | `text` / `accent` / `warning` / `success` / `danger` | 文字颜色（自动跟随当前主题变量） |
+| `scale` | `number` | 否 | `1.0` | `0.5 ~ 2.5` | 字号缩放倍率 |
+| `position` | `BeatTextPosition` | 否 | `"above"` | `above` / `below` | 相对拍点判定圈的垂直位置（上方 / 下方） |
+
+```json
+{
+  "beatTexts": [
+    { "beat": 0, "text": "READY", "color": "accent" },
+    { "beat": 3, "text": "起飞！", "color": "warning", "scale": 1.15 },
+    { "t": 3.5, "text": "DROP", "color": "danger", "scale": 1.3 },
+    { "beat": 11, "text": "FINISH", "color": "success", "position": "below" }
   ]
 }
 ```
