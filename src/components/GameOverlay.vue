@@ -46,46 +46,39 @@ const calibrationHint = computed(() => {
     <div class="panel">
       <h1>{{ overlay.title }}</h1>
       <div class="track-badge">{{ trackLabel }}</div>
-      <p>{{ overlay.tip }}</p>
+      <p v-if="overlay.tip">{{ overlay.tip }}</p>
 
       <!-- 结算统计卡片 -->
       <div v-if="mode === 'over' && results" class="result-card">
         <div class="result-top">
           <div class="rank-badge" :class="`rank-${results.rank.toLowerCase()}`">
             <span>{{ results.rank }}</span>
-            <small v-if="results.rank === 'P'">完美无瑕</small>
-            <small v-else-if="results.rank === 'AUTO'">自动演示</small>
-            <small v-else-if="results.rank === 'TAS'">辅助模式</small>
+            <small v-if="results.rank === 'P'">完美</small>
+            <small v-else-if="results.rank === 'AUTO'">演示</small>
+            <small v-else-if="results.rank === 'TAS'">辅助</small>
           </div>
           <div class="result-metrics">
             <div class="metric-row">
-              <span>本局得分</span>
-              <b>{{ results.score }} / 10000</b>
+              <span>得分</span>
+              <b>{{ results.score }}</b>
             </div>
             <div class="metric-row">
-              <span>完成度</span>
+              <span>进度</span>
               <b>{{ results.progress }}%</b>
             </div>
             <div class="metric-row">
-              <span>{{ results.assisted ? '手动精准度' : '精准度' }}</span>
-              <b>{{ results.stats.accCount > 0 ? `${results.accuracy.toFixed(2)}%` : '—' }}</b>
+              <span>精准</span>
+              <b>{{ results.stats.accCount > 0 ? `${results.accuracy.toFixed(1)}%` : '—' }}</b>
             </div>
             <div v-if="results.assisted" class="metric-row">
-              <span>自动补拍</span>
-              <b>{{ results.autoHits }} 拍</b>
+              <span>补拍</span>
+              <b>{{ results.autoHits }}</b>
             </div>
             <div v-else class="metric-row">
-              <span>最高连击</span>
+              <span>连击</span>
               <b>{{ results.maxCombo }}</b>
             </div>
           </div>
-        </div>
-
-        <div v-if="results.autoPlay" class="tas-notice">
-          AUTO 自动演示模式 · 不计入最高分与最佳记录
-        </div>
-        <div v-else-if="results.assisted" class="tas-notice">
-          TAS 辅助模式 · 自动补拍不计分，得分与手动模式同标准可比
         </div>
 
         <div v-if="!results.assisted || results.stats.accCount > 0" class="judge-chips">
@@ -102,21 +95,21 @@ const calibrationHint = computed(() => {
           </span>
         </div>
 
-        <div class="result-tags">
+        <div
+          v-if="results.newRecord || results.speed !== 1 || results.checkpointUses > 0"
+          class="result-tags"
+        >
           <span v-if="results.newRecord" class="tag record">新纪录</span>
-          <span v-if="results.speed !== 1" class="tag">速度 ×{{ results.speed }}</span>
+          <span v-if="results.speed !== 1" class="tag">×{{ results.speed }}</span>
           <span v-if="results.checkpointUses > 0" class="tag">
-            检查点 ×{{ results.checkpointUses }}
+            续关 ×{{ results.checkpointUses }}
           </span>
-          <span v-if="results.autoPlay" class="tag">AUTO</span>
-          <span v-else-if="results.assisted" class="tag">TAS</span>
         </div>
 
         <div v-if="calibrationHint" class="calib-hint">
           <span>
-            本局平均{{ calibrationHint.direction }}
-            <b>{{ calibrationHint.avg > 0 ? '+' : '' }}{{ calibrationHint.avg }} ms</b>
-            → 建议偏移 <b>{{ calibrationHint.suggestedText }}</b>
+            平均 <b>{{ calibrationHint.avg > 0 ? '+' : '' }}{{ calibrationHint.avg }} ms</b>
+            → 建议 <b>{{ calibrationHint.suggestedText }}</b>
           </span>
           <button
             type="button"
@@ -131,13 +124,12 @@ const calibrationHint = computed(() => {
 
       <!-- 准备界面曲目最佳记录 -->
       <div v-if="mode === 'ready' && record" class="track-record">
-        最佳：完成度 <b>{{ record.progress }}%</b> · 精准度
-        <b>{{ record.accuracy.toFixed(2) }}%</b>
-        <span v-if="record.cleared" class="cleared-tag">已通关</span>
+        最佳 <b>{{ record.progress }}%</b> · <b>{{ record.accuracy.toFixed(1) }}%</b>
+        <span v-if="record.cleared" class="cleared-tag">通关</span>
       </div>
 
       <div class="best">
-        最高分<b>{{ best }}</b>
+        最高 <b>{{ best }}</b>
       </div>
 
       <button
@@ -153,18 +145,20 @@ const calibrationHint = computed(() => {
         {{ overlay.buttonText }}{{ locked ? ` (${lockSec}s)` : '' }}
       </button>
 
-      <button
-        v-if="mode === 'paused' || checkpointLabel"
-        class="secondary"
-        type="button"
-        :disabled="locked"
-        @click.stop="emit('restart')"
-      >
-        {{ checkpointLabel ? '从头开始' : '重新开始' }}
-      </button>
-      <button class="secondary" type="button" :disabled="locked" @click.stop="emit('openSettings')">
-        设置 · 导入乐谱 / 音频
-      </button>
+      <div class="secondary-row">
+        <button
+          v-if="mode === 'paused' || checkpointLabel"
+          class="secondary"
+          type="button"
+          :disabled="locked"
+          @click.stop="emit('restart')"
+        >
+          重开
+        </button>
+        <button class="secondary" type="button" :disabled="locked" @click.stop="emit('openSettings')">
+          选曲与设置
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -260,10 +254,15 @@ const calibrationHint = computed(() => {
   transform: scale(0.98);
 }
 
-.secondary {
-  width: 100%;
-  min-height: 40px;
+.secondary-row {
+  display: flex;
+  gap: 8px;
   margin-top: 8px;
+}
+
+.secondary {
+  flex: 1;
+  min-height: 40px;
   border: 1px solid var(--dsh-border, #e5e5e5);
   border-radius: 999px;
   cursor: pointer;

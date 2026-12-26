@@ -140,7 +140,7 @@ function handleReplaceTrackBeatmap(
       :overlay="overlay"
       :lock-sec="overlayLockSec"
       :best="best"
-      :track-label="`${activeTrackInfo.title} · ${activeTrackInfo.beatCount} 拍`"
+      :track-label="activeTrackInfo.title"
       :results="results"
       :checkpoint-label="checkpointLabel"
       :record="trackRecord"

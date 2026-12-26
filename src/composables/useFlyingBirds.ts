@@ -218,9 +218,7 @@ export function useFlyingBirds(
       const resolved = resolveBeatmapForId(preset.id);
       const beatmapOverride = presetBeatmapOverrides.value[preset.id];
       const audioOverride = presetAudioOverrides.value[preset.id];
-      const label = beatmapOverride?.title?.trim()
-        ? `${beatmapOverride.title.trim()}（已换谱）`
-        : preset.label;
+      const label = beatmapOverride?.title?.trim() || preset.label;
       return {
         id: preset.id,
         label,
@@ -240,7 +238,7 @@ export function useFlyingBirds(
       const customTitle = customBeatmap.value.title?.trim() || '自定义乐谱';
       items.push({
         id: 'custom',
-        label: `自定义：${customTitle}`,
+        label: customTitle,
         beatCount: countBeatmapTaps(resolved),
         bpm: resolved.bpm,
         hasAudio: Boolean(resolved.audioUrl),
@@ -265,18 +263,18 @@ export function useFlyingBirds(
       beatCount: countBeatmapTaps(bm),
       hasAudio: Boolean(bm.audioUrl),
       audioLabel: audioOverride
-        ? `本地音频：${audioOverride.name || '已导入'}`
+        ? audioOverride.name || '本地音频'
         : bm.audioUrl
           ? '内置音频'
-          : '无音频（仅音效）',
+          : '无音频',
     };
   });
 
   const overlay = reactive<OverlayState>({
     visible: true,
-    title: 'Flying Birds',
+    title: 'Music Birds',
     tip: '',
-    buttonText: '开始游戏',
+    buttonText: '开始',
   });
   const overlayLockSec = ref(0);
   let overlayLockTimer = 0;
@@ -290,7 +288,7 @@ export function useFlyingBirds(
   const offsetsVisible = computed(() => mode.value !== 'paused');
   const checkpointLabel = computed(() =>
     mode.value === 'over' && !won.value && lastCheckpointRef.value >= 0 && sim.level
-      ? `从检查点继续 (${Math.round((lastCheckpointRef.value / sim.level.N) * 100)}%)`
+      ? `续关 (${Math.round((lastCheckpointRef.value / sim.level.N) * 100)}%)`
       : null,
   );
 
@@ -468,10 +466,8 @@ export function useFlyingBirds(
   }
 
   function readyTip(): string {
-    const n = sim.level ? sim.level.N : 0;
-    const songPrefix = sim.level?.title ? `曲目：${sim.level.title} · ` : '';
-    const modeLabel = judgeMode.value === 'strict' ? '严格判定' : '宽松判定';
-    return `${songPrefix}冰火星绕鸟旋转，转到正前方时点按；每 32 拍自动检查点（共 ${n} 拍 · ${modeLabel}）。`;
+    const modeLabel = judgeMode.value === 'strict' ? '严格' : '宽松';
+    return `伴飞鸟转到正前方时按键或点击 · ${modeLabel}判定`;
   }
 
   function getBaseThemeColors(): ThemeColors {
@@ -553,7 +549,7 @@ export function useFlyingBirds(
     sim.bird.rot = 0;
     sim.camY = 0;
     updateAltitude(1);
-    showOverlay('Flying Birds', readyTip(), '开始游戏');
+    showOverlay('Music Birds', readyTip(), '开始');
     draw();
   }
 
@@ -576,7 +572,7 @@ export function useFlyingBirds(
     stopPreviewAudio();
     const bm = resolveBeatmapForId(trackId);
     if (!bm.audioUrl) {
-      showToast('该曲目暂无音频，可先点击「换音频」导入');
+      showToast('暂无音频，可点击「换音频」导入');
       return;
     }
     sound.unlock();
@@ -626,7 +622,7 @@ export function useFlyingBirds(
     activePresetId.value = presetId;
     storage.set('presetId', presetId);
     refreshReadyState();
-    showToast(`已切换：${activeTrackInfo.value.title}`);
+    showToast(`已切换 · ${activeTrackInfo.value.title}`);
   }
 
   function importBeatmapText(rawText: string, fallbackTitle?: string): { ok: boolean; error?: string } {
@@ -639,7 +635,7 @@ export function useFlyingBirds(
     storage.set('presetId', 'custom');
     storage.set('customBeatmap', JSON.stringify(parsed.beatmap));
     refreshReadyState();
-    showToast(`已导入乐谱：${parsed.beatmap.title || '自定义乐谱'}（${parsed.beatCount} 拍）`);
+    showToast(`已导入 · ${parsed.beatmap.title || '自定义乐谱'}`);
     return { ok: true };
   }
 
@@ -670,7 +666,7 @@ export function useFlyingBirds(
     if (activePresetId.value === trackId) {
       refreshReadyState();
     }
-    showToast(`已更换谱子：${nextBeatmap.title || preset.label}（${parsed.beatCount} 拍）`);
+    showToast(`已换谱 · ${nextBeatmap.title || preset.label}`);
     return { ok: true };
   }
 
@@ -693,7 +689,7 @@ export function useFlyingBirds(
         refreshReadyState();
       }
     }
-    showToast(`已更换音频：${file.name}`);
+    showToast(`已换音频 · ${file.name}`);
   }
 
   function clearTrackAudio(trackId: string): void {
@@ -740,7 +736,7 @@ export function useFlyingBirds(
       sound.stopBgm();
       refreshReadyState();
     }
-    showToast('已还原默认谱子与音频');
+    showToast('已还原默认');
   }
 
   function importAudioFile(file: File): void {
@@ -899,7 +895,7 @@ export function useFlyingBirds(
     score.value = next;
     if (!sim.golden && sim.score >= GOLDEN_SCORE_THRESHOLD) {
       sim.golden = true;
-      showToast('彩蛋解锁 · 黄金小鸟');
+      showToast('解锁黄金小鸟');
       sim.fx.birdFreezeTimer = 0.055;
       sim.fx.impactFlashTimer = 0.12;
       const birdXPx = width * BIRD_X_W;
@@ -1062,7 +1058,7 @@ export function useFlyingBirds(
     sim.acc = 0;
     sound.stopBgm();
     const isAutoRun = sim.usedAuto || sim.autoPlay;
-    const scoreRecord = isAutoRun ? false : updateBestRecord();
+    if (!isAutoRun) updateBestRecord();
     const summary = finalizeSummary(true);
     sound.play('egg');
 
@@ -1074,13 +1070,12 @@ export function useFlyingBirds(
     triggerChroma(sim.camera, 0.6);
     addTrauma(sim.camera, 0.35);
 
-    const winTip = summary.autoPlay
-      ? `AUTO 自动演示完成 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 共 ${sim.level.N} 拍（不计入最高分与记录）`
-      : summary.assisted
-        ? `TAS 辅助通关 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 自动补拍 ${summary.autoHits} 拍不计分${scoreRecord ? ' · 新高分' : ''}`
-        : `整首 ${sim.level.N} 拍全部对上 · 本局 ${sim.score} / ${MAX_SCORE} 分 · 最高连击 ${sim.fx.maxCombo}${summary.newRecord || scoreRecord ? ' · 新纪录' : ''}`;
-
-    showOverlay(summary.autoPlay ? '自动演示完成' : summary.assisted ? '演练完成' : '全曲通过', winTip, '再来一局', 3);
+    showOverlay(
+      summary.autoPlay ? '演示完成' : summary.assisted ? '演练完成' : '全曲通关',
+      '',
+      '再来一局',
+      3,
+    );
   }
 
   function die(reason: DeathReason): void {
@@ -1090,8 +1085,8 @@ export function useFlyingBirds(
     setMode('over');
     sim.shake = 1;
     sound.stopBgm();
-    const scoreRecord = updateBestRecord();
-    const summary = finalizeSummary(false);
+    updateBestRecord();
+    finalizeSummary(false);
     sound.play('hit');
 
     // Dramatic crash hitstop (freeze-frame ~85ms) + RGB chroma split + trauma shake + feather burst
@@ -1109,15 +1104,15 @@ export function useFlyingBirds(
     triggerFlash(sim.camera, 0.65, 'danger');
 
     let why = '失误';
-    if (reason === 'miss') why = `第 ${sim.nextBeat + 1} 拍漏掉了`;
-    else if (reason === 'extra') why = '拍外多点了一次';
-    else if (reason === 'overload') why = '连续过早点击（手忙脚乱）';
+    if (reason === 'miss') why = `第 ${sim.nextBeat + 1} 拍漏拍`;
+    else if (reason === 'extra') why = '拍外误触';
+    else if (reason === 'overload') why = '连续过早点击';
     else if (reason === 'pipe') why = '撞到管道';
-    else if (reason === 'ground') why = '落地了';
+    else if (reason === 'ground') why = '落地';
 
     showOverlay(
-      '游戏结束',
-      `本局 ${sim.score} / ${MAX_SCORE} 分 · ${why}${summary.newRecord || scoreRecord ? ' · 新纪录' : ''}`,
+      '未通过',
+      why,
       checkpointLabel.value ?? '再来一局',
       3,
     );
@@ -1364,7 +1359,7 @@ export function useFlyingBirds(
     resumeBgmStarted = false;
     countdownVisible.value = false;
     sound.pauseBgm();
-    showOverlay('已暂停', '点按「继续」按钮或按 Esc / 空格继续飞', '继续', 3);
+    showOverlay('已暂停', '按 Esc / 空格继续', '继续', 3);
   }
 
   function resumeGame(): void {
@@ -1919,7 +1914,7 @@ export function useFlyingBirds(
       sim.usedAssist = true;
     }
     storage.set('tas', assist.value ? '1' : '0');
-    showToast(assist.value ? 'TAS 纠错已开启（漏拍自动兜底）' : 'TAS 纠错已关闭');
+    showToast(assist.value ? 'TAS 已开启' : 'TAS 已关闭');
   }
 
   function toggleAutoPlay(): void {
@@ -1937,7 +1932,7 @@ export function useFlyingBirds(
       sim.usedAuto = true;
     }
     storage.set('autoPlay', autoPlay.value ? '1' : '0');
-    showToast(autoPlay.value ? 'AUTO 自动演示已开启（实时计分，不计入最高分）' : 'AUTO 自动演示已关闭');
+    showToast(autoPlay.value ? 'AUTO 演示已开启' : 'AUTO 演示已关闭');
   }
 
   function toggleSound(): void {
@@ -1995,7 +1990,7 @@ export function useFlyingBirds(
     sim.offsetMs = clamped;
     storage.set('offsetMs', clamped);
     const sign = clamped > 0 ? '+' : '';
-    showToast(`偏移已调整为 ${sign}${clamped} ms`);
+    showToast(`偏移 ${sign}${clamped} ms`);
   }
 
   const IGNORED_PLAY_KEYS = new Set([
@@ -2169,7 +2164,7 @@ export function useFlyingBirds(
     }
 
     buildAndUseLevel();
-    showOverlay('Flying Birds', readyTip(), '开始游戏');
+    showOverlay('Music Birds', readyTip(), '开始');
 
     fitCanvas();
     resizeObserver = new ResizeObserver(fitCanvas);

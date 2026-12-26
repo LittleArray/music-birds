@@ -68,6 +68,7 @@ const audioFileInput = ref<HTMLInputElement | null>(null);
 const trackBeatmapFileInput = ref<HTMLInputElement | null>(null);
 const trackAudioFileInput = ref<HTMLInputElement | null>(null);
 const pendingTrackId = ref<string | null>(null);
+const activeTab = ref<'tracks' | 'play' | 'calib'>('tracks');
 const jsonText = ref('');
 const showPasteBox = ref(false);
 const errorMsg = ref('');
@@ -190,9 +191,38 @@ defineExpose({
   >
     <div class="settings-sheet">
       <header class="settings-header">
-        <div>
-          <h2>设置与乐谱</h2>
-          <p class="subtitle">导入自定义 JSON 乐谱与对应音频，微调延迟</p>
+        <h2>设置</h2>
+        <div class="tab-bar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="tab-btn"
+            :class="{ active: activeTab === 'tracks' }"
+            :aria-selected="activeTab === 'tracks'"
+            @click="activeTab = 'tracks'"
+          >
+            曲库
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="tab-btn"
+            :class="{ active: activeTab === 'play' }"
+            :aria-selected="activeTab === 'play'"
+            @click="activeTab = 'play'"
+          >
+            玩法
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="tab-btn"
+            :class="{ active: activeTab === 'calib' }"
+            :aria-selected="activeTab === 'calib'"
+            @click="activeTab = 'calib'"
+          >
+            校准
+          </button>
         </div>
         <button class="close-btn" type="button" aria-label="关闭设置" @click="emit('close')">
           ✕
@@ -200,9 +230,9 @@ defineExpose({
       </header>
 
       <div class="settings-body">
-        <!-- 当前曲目状态 -->
+        <!-- Tab 1: 曲库与导入 -->
+        <template v-if="activeTab === 'tracks'">
         <section class="card">
-          <div class="section-title">当前曲目</div>
           <div class="track-summary">
             <div class="track-name">{{ trackInfo.title }}</div>
             <div class="track-meta">
@@ -230,7 +260,7 @@ defineExpose({
                   <span v-if="track.bpm">· {{ track.bpm }} BPM</span>
                   <span v-if="track.bestScore > 0" class="track-best">· 最高 {{ track.bestScore }}</span>
                   <span v-if="track.hasCustomAudio" class="track-tag">
-                    音频：{{ track.audioName }}
+                    {{ track.audioName }}
                   </span>
                 </div>
               </button>
@@ -240,10 +270,10 @@ defineExpose({
                   class="track-mini-btn"
                   :class="{ playing: previewingTrackId === track.id }"
                   :disabled="!track.hasAudio"
-                  :title="track.hasAudio ? '试听音频' : '该曲目暂无音频'"
+                  :title="track.hasAudio ? '试听' : '无音频'"
                   @click.stop="emit('togglePreview', track.id)"
                 >
-                  {{ previewingTrackId === track.id ? '■ 停止' : '▶ 试听' }}
+                  {{ previewingTrackId === track.id ? '■' : '▶' }}
                 </button>
                 <button
                   type="button"
@@ -257,7 +287,7 @@ defineExpose({
                   class="track-mini-btn"
                   @click.stop="triggerTrackAudioUpload(track.id)"
                 >
-                  换音频
+                  换音
                 </button>
                 <button
                   v-if="track.hasCustomBeatmap || track.hasCustomAudio"
@@ -289,19 +319,23 @@ defineExpose({
           <p v-if="trackErrorMsg" class="error-msg" role="alert">{{ trackErrorMsg }}</p>
         </section>
 
-        <!-- 乐谱与音频导入 -->
         <section class="card">
           <div class="section-head">
-            <span class="section-title">导入乐谱与音频</span>
-            <button class="link-btn" type="button" @click="downloadTemplate">下载 JSON 模板</button>
+            <span class="section-title">自定义导入</span>
+            <div class="inline-links">
+              <button class="link-btn" type="button" @click="showPasteBox = !showPasteBox">
+                {{ showPasteBox ? '收起' : '粘贴 JSON' }}
+              </button>
+              <button class="link-btn" type="button" @click="downloadTemplate">模板</button>
+            </div>
           </div>
 
           <div class="import-actions">
             <button class="action-btn primary" type="button" @click="triggerBeatmapUpload">
-              导入乐谱 (.json)
+              导入谱面
             </button>
             <button class="action-btn" type="button" @click="triggerAudioUpload">
-              导入音频 (.mp3 / .wav)
+              导入音频
             </button>
           </div>
 
@@ -321,39 +355,29 @@ defineExpose({
           />
 
           <div v-if="customAudioName" class="audio-pill">
-            <span class="audio-pill-name">已加载音频：{{ customAudioName }}</span>
+            <span class="audio-pill-name">{{ customAudioName }}</span>
             <button class="link-btn danger" type="button" @click="emit('clearAudio')">清除</button>
-          </div>
-
-          <div class="paste-toggle">
-            <button class="link-btn" type="button" @click="showPasteBox = !showPasteBox">
-              {{ showPasteBox ? '收起 JSON 粘贴框' : '或直接粘贴乐谱 JSON' }}
-            </button>
           </div>
 
           <div v-if="showPasteBox" class="paste-box">
             <textarea
               v-model="jsonText"
-              rows="5"
-              placeholder='{"title":"我的谱子","bpm":128,"offset":0,"taps":[0.5,1.0,1.5]}'
+              rows="4"
+              placeholder='{"title":"我的谱子","bpm":128,"taps":[0.5,1.0,1.5]}'
             />
             <button class="action-btn primary full" type="button" @click="submitPastedJson">
-              解析并加载乐谱
+              加载谱面
             </button>
           </div>
 
           <p v-if="errorMsg" class="error-msg" role="alert">{{ errorMsg }}</p>
-
-          <p class="format-hint">
-            支持 <code>taps</code>（精确拍点秒数数组，推荐用于 Demucs 制谱）或
-            <code>sections</code>（<code>[{ bpm, beats }]</code> 分段拍谱），完整规范见
-            <code>docs/beatmap-format.md</code>。
-          </p>
         </section>
+        </template>
 
-        <!-- 主题色选择 -->
+        <!-- Tab 2: 玩法、视觉与音频 -->
+        <template v-else-if="activeTab === 'play'">
         <section class="card">
-          <div class="section-title">默认主题色（乐谱可中途渐变 / 硬切）</div>
+          <div class="section-title">主题</div>
           <div class="theme-grid">
             <button
               type="button"
@@ -365,7 +389,7 @@ defineExpose({
                 <i style="background: #2f6fed" />
                 <i style="background: #2f9e5f" />
               </span>
-              <span>跟随乐谱</span>
+              <span>跟随</span>
             </button>
             <button
               v-for="tp in THEME_PRESETS"
@@ -384,14 +408,9 @@ defineExpose({
           </div>
         </section>
 
-        <!-- 玩法与音效开关 -->
         <section class="card">
-          <div class="section-title">玩法与音频</div>
           <div class="switch-row">
-            <div>
-              <div class="switch-label">音效与 BGM</div>
-              <div class="switch-desc">关闭后静音所有音效与背景音乐</div>
-            </div>
+            <div class="switch-label">声音</div>
             <button
               type="button"
               class="pill-toggle"
@@ -405,7 +424,7 @@ defineExpose({
 
           <div class="volume-row">
             <div class="volume-head">
-              <span class="switch-label">音乐音量（BGM）</span>
+              <span class="switch-label">音乐</span>
               <span class="volume-val">{{ bgmVolume }}%</span>
             </div>
             <input
@@ -422,7 +441,7 @@ defineExpose({
 
           <div class="volume-row">
             <div class="volume-head">
-              <span class="switch-label">音效音量（SFX）</span>
+              <span class="switch-label">音效</span>
               <span class="volume-val">{{ sfxVolume }}%</span>
             </div>
             <input
@@ -439,8 +458,7 @@ defineExpose({
           </div>
 
           <div class="sub-block">
-            <div class="switch-label">点击音效（点击可试听）</div>
-            <div class="switch-desc">选择「跟随乐谱」时按曲谱分段音效播放，未指定段落默认底鼓</div>
+            <div class="switch-label">打击音</div>
             <div class="hitsound-grid">
               <button
                 type="button"
@@ -448,7 +466,7 @@ defineExpose({
                 :class="{ active: hitSound === 'auto' }"
                 @click="emit('setHitSound', 'auto')"
               >
-                跟随乐谱
+                跟随
               </button>
               <button
                 v-for="preset in HIT_SOUND_PRESETS"
@@ -465,8 +483,8 @@ defineExpose({
 
           <div class="switch-row">
             <div>
-              <div class="switch-label">TAS 纠错模式</div>
-              <div class="switch-desc">手动游玩，仅在漏拍时自动兜底（补拍不计分，与无 TAS 得分可比）</div>
+              <div class="switch-label">TAS 纠错</div>
+              <div class="switch-desc">漏拍自动兜底 · 补拍 0 分</div>
             </div>
             <button
               type="button"
@@ -481,8 +499,8 @@ defineExpose({
 
           <div class="switch-row">
             <div>
-              <div class="switch-label">AUTO 自动演示</div>
-              <div class="switch-desc">全自动 0ms 精准敲击，实时计分，适合欣赏运镜与听谱（不计入最高分与记录）</div>
+              <div class="switch-label">AUTO 演示</div>
+              <div class="switch-desc">全程自动 · 不计入记录</div>
             </div>
             <button
               type="button"
@@ -496,29 +514,31 @@ defineExpose({
           </div>
 
           <div class="sub-block">
-            <div class="switch-label">判定模式</div>
-            <div class="preset-list mode-list">
+            <div class="switch-label">判定</div>
+            <div class="judge-seg">
               <button
                 type="button"
-                class="preset-btn"
+                class="seg-btn"
                 :class="{ active: judgeMode === 'lenient' }"
                 @click="emit('setJudgeMode', 'lenient')"
               >
-                宽松 · 过早点击不致死，连续 3 次失败
+                <b>宽松</b>
+                <span>连错 3 次失败</span>
               </button>
               <button
                 type="button"
-                class="preset-btn"
+                class="seg-btn"
                 :class="{ active: judgeMode === 'strict' }"
                 @click="emit('setJudgeMode', 'strict')"
               >
-                严格 · 拍外点击立即失败
+                <b>严格</b>
+                <span>拍外即失败</span>
               </button>
             </div>
           </div>
 
           <div class="sub-block">
-            <div class="switch-label">速度挑战</div>
+            <div class="switch-label">倍速</div>
             <div class="speed-grid">
               <button
                 v-for="opt in SPEED_OPTIONS"
@@ -533,11 +553,13 @@ defineExpose({
             </div>
           </div>
         </section>
+        </template>
 
-        <!-- 延迟校准 -->
+        <!-- Tab 3: 延迟校准 -->
+        <template v-else>
         <section class="card">
           <div class="section-head">
-            <span class="section-title">延迟校准（-300 ~ +300 ms）</span>
+            <span class="section-title">延迟偏移</span>
             <button class="link-btn" type="button" @click="emit('resetOffset')">归零</button>
           </div>
           <OffsetControls
@@ -547,6 +569,7 @@ defineExpose({
             @beat-tick="emit('previewSfx')"
           />
         </section>
+        </template>
       </div>
     </div>
   </div>
@@ -568,6 +591,7 @@ defineExpose({
 
 .settings-sheet {
   width: min(100%, 480px);
+  min-height: min(62dvh, 460px);
   max-height: min(88dvh, 720px);
   display: flex;
   flex-direction: column;
@@ -590,14 +614,79 @@ defineExpose({
 
 .settings-header h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   color: var(--dsh-text, #111);
 }
 
-.subtitle {
-  margin: 3px 0 0;
-  font-size: 12px;
+.tab-bar {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-text, #111) 7%, transparent);
+  gap: 2px;
+}
+
+.tab-btn {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsh-text-2, #555);
+  font: 600 12px var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tab-btn.active {
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-accent, #2f6fed);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--dsh-text, #111) 12%, transparent);
+}
+
+.inline-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.judge-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.seg-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--dsh-surface, #fff);
+  color: var(--dsh-text-2, #555);
+  cursor: pointer;
+  font-family: var(--dsh-font, system-ui, sans-serif);
+}
+
+.seg-btn b {
+  font-size: 13px;
+  color: var(--dsh-text, #111);
+}
+
+.seg-btn span {
+  font-size: 11px;
   color: var(--dsh-text-3, #888);
+}
+
+.seg-btn.active {
+  border-color: var(--dsh-accent, #2f6fed);
+  background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 10%, var(--dsh-surface, #fff));
+}
+
+.seg-btn.active b {
+  color: var(--dsh-accent, #2f6fed);
 }
 
 .close-btn {

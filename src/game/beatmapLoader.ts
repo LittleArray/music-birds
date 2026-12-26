@@ -68,82 +68,82 @@ export interface PresetBeatmapEntry {
 export const PRESET_BEATMAPS: PresetBeatmapEntry[] = [
   {
     id: 'henceforth',
-    label: 'Henceforth (feat. IA) - Orangestar（相位锁定节拍）',
+    label: 'Henceforth (feat. IA) - Orangestar',
     beatmap: HENCEFORTH_BEATMAP,
   },
   {
     id: 'm3-les-apollo',
-    label: 'M3 - Les Apollo（相位锁定节拍）',
+    label: 'M3 - Les Apollo',
     beatmap: M3_LES_APOLLO_BEATMAP,
   },
   {
     id: 'tiwate-folk',
-    label: '提瓦特民谣（相位锁定节拍）',
+    label: '提瓦特民谣',
     beatmap: TIWATE_FOLK_BEATMAP,
   },
   {
     id: 'nanatsukaze',
-    label: '空耳 - ナナツカゼ（Demucs 低频鼓点）',
+    label: '空耳 - ナナツカゼ',
     beatmap: NANATSUKAZE_BEATMAP,
   },
   {
     id: 'yimeng-qianxiao',
-    label: '一梦千宵 - 苏逸_Suyi / 洛天依（相位锁定节拍）',
+    label: '一梦千宵 - 苏逸 / 洛天依',
     beatmap: YIMENG_QIANXIAO_BEATMAP,
   },
   {
     id: 'zizai-free',
-    label: '自在（Free） - BUTON（相位锁定节拍）',
+    label: '自在 (Free) - BUTON',
     beatmap: ZIZAI_FREE_BEATMAP,
   },
   {
     id: 'at-the-edge',
-    label: 'At The Edge - 千坂（相位锁定节拍）',
+    label: 'At The Edge - 千坂',
     beatmap: AT_THE_EDGE_BEATMAP,
   },
   {
     id: 'journey',
-    label: 'Journey - Kirara Magic / ugumugu（相位锁定节拍）',
+    label: 'Journey - Kirara Magic',
     beatmap: JOURNEY_BEATMAP,
   },
   {
     id: 'last-day',
-    label: 'Last Day (Inst.) - SER（相位锁定节拍）',
+    label: 'Last Day (Inst.) - SER',
     beatmap: LAST_DAY_BEATMAP,
   },
   {
     id: 'make-a-move',
-    label: 'Make A Move - EMMA WAHLIN（相位锁定节拍）',
+    label: 'Make A Move - EMMA WAHLIN',
     beatmap: MAKE_A_MOVE_BEATMAP,
   },
   {
     id: 'montagem-sin-nada',
-    label: 'MONTAGEM SIN NADA - Kyrex / Trispect（相位锁定节拍）',
+    label: 'MONTAGEM SIN NADA - Kyrex',
     beatmap: MONTAGEM_SIN_NADA_BEATMAP,
   },
   {
     id: 'seaside-steps',
-    label: 'Seaside Steps - Orangestar（相位锁定节拍）',
+    label: 'Seaside Steps - Orangestar',
     beatmap: SEASIDE_STEPS_BEATMAP,
   },
   {
     id: 'shana',
-    label: 'シャナ - Guiano / IA（相位锁定节拍）',
+    label: 'シャナ - Guiano / IA',
     beatmap: SHANA_BEATMAP,
   },
   {
     id: 'dou-demo-ii-ya',
-    label: 'どおでもいいや - さんうさぎ / 花隈千冬（相位锁定节拍）',
+    label: 'どおでもいいや - さんうさぎ',
     beatmap: DOU_DEMO_II_YA_BEATMAP,
   },
   {
     id: 'nemurenai-yoru',
-    label: 'ねむれないよる (feat. 可不) - shizuku（相位锁定节拍）',
+    label: 'ねむれないよる (feat. 可不) - shizuku',
     beatmap: NEMURENAI_YORU_BEATMAP,
   },
   {
     id: 'default',
-    label: '内置练习谱（多段变速 32 拍）',
+    label: '内置练习谱',
     beatmap: {
       title: '内置练习谱',
       bpm: 120,

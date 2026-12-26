@@ -41,11 +41,9 @@ const suggestedOffsetMs = computed(() => {
 });
 
 const lastDeltaText = computed(() => {
-  if (lastDelta.value === null) return '跟着节拍点按下方按钮或按空格';
-  if (Math.abs(lastDelta.value) <= 8) return `精准 (${lastDelta.value > 0 ? '+' : ''}${lastDelta.value} ms)`;
-  return lastDelta.value < 0
-    ? `偏早 ${Math.abs(lastDelta.value)} ms（在左）`
-    : `偏晚 +${lastDelta.value} ms（在右）`;
+  if (lastDelta.value === null) return '跟拍点击或按空格';
+  const sign = lastDelta.value > 0 ? '+' : '';
+  return `${sign}${lastDelta.value} ms`;
 });
 
 function calibDeltaToPct(ms: number): number {
@@ -174,16 +172,14 @@ onUnmounted(() => {
       @input="emit('setOffset', Number(($event.target as HTMLInputElement).value))"
     />
 
-    <div class="offhint">
-      感觉总判 Early（偏早）往 <b>−</b> 调 · 感觉总判 Late（偏晚）往 <b>+</b> 调
-    </div>
+    <div class="offhint">偏早往 <b>−</b> · 偏晚往 <b>+</b></div>
 
     <!-- 实时听拍校准器 -->
     <div class="calib-box">
       <div class="calib-head">
-        <span class="calib-title">实时听拍校准（120 BPM）</span>
+        <span class="calib-title">听拍校准 · 120 BPM</span>
         <button type="button" class="calib-toggle" @click.stop="toggleCalibration">
-          {{ calibrating ? '停止' : '开始校准' }}
+          {{ calibrating ? '停止' : '开始' }}
         </button>
       </div>
 
@@ -209,9 +205,9 @@ onUnmounted(() => {
           />
         </div>
         <div class="calib-scale-labels">
-          <span>← 偏早（往 − 调）</span>
+          <span>← 偏早</span>
           <span>0</span>
-          <span>偏晚（往 + 调）→</span>
+          <span>偏晚 →</span>
         </div>
 
         <button
@@ -219,16 +215,15 @@ onUnmounted(() => {
           class="calib-tap-btn"
           @pointerdown.prevent.stop="recordTap"
         >
-          跟拍点击（或按空格）· 已采样 {{ samples.length }}/8
+          跟拍点击 / 空格 ({{ samples.length }}/8)
         </button>
 
         <div v-if="samples.length >= 4 && suggestedOffsetMs !== null" class="calib-result">
           <span>
-            平均误差 <b>{{ avgSampleMs! > 0 ? '+' : '' }}{{ avgSampleMs }} ms</b> →
-            建议偏移 <b>{{ suggestedOffsetMs > 0 ? '+' : '' }}{{ suggestedOffsetMs }} ms</b>
+            建议 <b>{{ suggestedOffsetMs > 0 ? '+' : '' }}{{ suggestedOffsetMs }} ms</b>
           </span>
           <button type="button" class="calib-apply" @click.stop="applySuggested">
-            一键应用
+            应用
           </button>
         </div>
       </div>
