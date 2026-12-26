@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import {
-  createSampleBeatmapJson,
-  PRESET_BEATMAPS,
-} from '../game/beatmapLoader';
+import { createSampleBeatmapJson } from '../game/beatmapLoader';
 import { HIT_SOUND_PRESETS, SPEED_OPTIONS } from '../game/constants';
 import { THEME_PRESETS } from '../game/themes';
-import type { Beatmap, HitSoundPreference, JudgeMode, ThemeId } from '../game/types';
+import type {
+  Beatmap,
+  HitSoundPreference,
+  JudgeMode,
+  ThemeId,
+  TrackListItem,
+} from '../game/types';
 import OffsetControls from './OffsetControls.vue';
 
 defineProps<{
@@ -24,6 +27,8 @@ defineProps<{
   activePresetId: string;
   customBeatmap: Beatmap | null;
   customAudioName: string;
+  trackList: TrackListItem[];
+  previewingTrackId: string | null;
   trackInfo: {
     title: string;
     bpm?: number;
@@ -52,13 +57,21 @@ const emit = defineEmits<{
   importBeatmap: [rawText: string, fallbackTitle?: string];
   importAudio: [file: File];
   clearAudio: [];
+  replaceTrackBeatmap: [trackId: string, rawText: string, fallbackTitle?: string];
+  replaceTrackAudio: [trackId: string, file: File];
+  resetTrack: [trackId: string];
+  togglePreview: [trackId: string];
 }>();
 
 const beatmapFileInput = ref<HTMLInputElement | null>(null);
 const audioFileInput = ref<HTMLInputElement | null>(null);
+const trackBeatmapFileInput = ref<HTMLInputElement | null>(null);
+const trackAudioFileInput = ref<HTMLInputElement | null>(null);
+const pendingTrackId = ref<string | null>(null);
 const jsonText = ref('');
 const showPasteBox = ref(false);
 const errorMsg = ref('');
+const trackErrorMsg = ref('');
 
 function triggerBeatmapUpload(): void {
   errorMsg.value = '';
@@ -68,6 +81,45 @@ function triggerBeatmapUpload(): void {
 function triggerAudioUpload(): void {
   errorMsg.value = '';
   audioFileInput.value?.click();
+}
+
+function triggerTrackBeatmapUpload(trackId: string): void {
+  trackErrorMsg.value = '';
+  pendingTrackId.value = trackId;
+  trackBeatmapFileInput.value?.click();
+}
+
+function triggerTrackAudioUpload(trackId: string): void {
+  trackErrorMsg.value = '';
+  pendingTrackId.value = trackId;
+  trackAudioFileInput.value?.click();
+}
+
+async function onTrackBeatmapFileChange(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const targetId = pendingTrackId.value;
+  input.value = '';
+  pendingTrackId.value = null;
+  if (!file || !targetId) return;
+  try {
+    const text = await file.text();
+    const baseName = file.name.replace(/\.json$/i, '');
+    emit('replaceTrackBeatmap', targetId, text, baseName);
+    trackErrorMsg.value = '';
+  } catch {
+    trackErrorMsg.value = '读取乐谱文件失败，请重试';
+  }
+}
+
+function onTrackAudioFileChange(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  const targetId = pendingTrackId.value;
+  input.value = '';
+  pendingTrackId.value = null;
+  if (!file || !targetId) return;
+  emit('replaceTrackAudio', targetId, file);
 }
 
 async function onBeatmapFileChange(e: Event): Promise<void> {
@@ -118,6 +170,12 @@ defineExpose({
   clearError() {
     errorMsg.value = '';
   },
+  setTrackError(msg: string) {
+    trackErrorMsg.value = msg;
+  },
+  clearTrackError() {
+    trackErrorMsg.value = '';
+  },
 });
 </script>
 
@@ -155,26 +213,80 @@ defineExpose({
           </div>
 
           <div class="preset-list">
-            <button
-              v-for="preset in PRESET_BEATMAPS"
-              :key="preset.id"
-              type="button"
-              class="preset-btn"
-              :class="{ active: activePresetId === preset.id }"
-              @click="emit('selectPreset', preset.id)"
+            <div
+              v-for="track in trackList"
+              :key="track.id"
+              class="track-item"
+              :class="{ active: activePresetId === track.id }"
             >
-              {{ preset.label }}
-            </button>
-            <button
-              v-if="customBeatmap"
-              type="button"
-              class="preset-btn"
-              :class="{ active: activePresetId === 'custom' }"
-              @click="emit('selectPreset', 'custom')"
-            >
-              自定义：{{ customBeatmap.title || '自定义乐谱' }}
-            </button>
+              <button
+                type="button"
+                class="track-select-btn"
+                @click="emit('selectPreset', track.id)"
+              >
+                <div class="track-item-title">{{ track.label }}</div>
+                <div class="track-item-meta">
+                  <span>{{ track.beatCount }} 拍</span>
+                  <span v-if="track.bpm">· {{ track.bpm }} BPM</span>
+                  <span v-if="track.bestScore > 0" class="track-best">· 最高 {{ track.bestScore }}</span>
+                  <span v-if="track.hasCustomAudio" class="track-tag">
+                    音频：{{ track.audioName }}
+                  </span>
+                </div>
+              </button>
+              <div class="track-actions">
+                <button
+                  type="button"
+                  class="track-mini-btn"
+                  :class="{ playing: previewingTrackId === track.id }"
+                  :disabled="!track.hasAudio"
+                  :title="track.hasAudio ? '试听音频' : '该曲目暂无音频'"
+                  @click.stop="emit('togglePreview', track.id)"
+                >
+                  {{ previewingTrackId === track.id ? '■ 停止' : '▶ 试听' }}
+                </button>
+                <button
+                  type="button"
+                  class="track-mini-btn"
+                  @click.stop="triggerTrackBeatmapUpload(track.id)"
+                >
+                  换谱
+                </button>
+                <button
+                  type="button"
+                  class="track-mini-btn"
+                  @click.stop="triggerTrackAudioUpload(track.id)"
+                >
+                  换音频
+                </button>
+                <button
+                  v-if="track.hasCustomBeatmap || track.hasCustomAudio"
+                  type="button"
+                  class="track-mini-btn danger"
+                  @click.stop="emit('resetTrack', track.id)"
+                >
+                  还原
+                </button>
+              </div>
+            </div>
           </div>
+
+          <input
+            ref="trackBeatmapFileInput"
+            type="file"
+            accept=".json,application/json"
+            class="sr-only"
+            @change="onTrackBeatmapFileChange"
+          />
+          <input
+            ref="trackAudioFileInput"
+            type="file"
+            accept="audio/*"
+            class="sr-only"
+            @change="onTrackAudioFileChange"
+          />
+
+          <p v-if="trackErrorMsg" class="error-msg" role="alert">{{ trackErrorMsg }}</p>
         </section>
 
         <!-- 乐谱与音频导入 -->
@@ -370,7 +482,7 @@ defineExpose({
           <div class="switch-row">
             <div>
               <div class="switch-label">AUTO 自动演示</div>
-              <div class="switch-desc">全自动 0ms 精准敲击，适合欣赏运镜与听谱（不计入成绩）</div>
+              <div class="switch-desc">全自动 0ms 精准敲击，实时计分，适合欣赏运镜与听谱（不计入最高分与记录）</div>
             </div>
             <button
               type="button"
@@ -561,6 +673,112 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 2px;
+  overscroll-behavior: contain;
+}
+
+.track-item {
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 10px;
+  background: var(--dsh-surface, #fff);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.track-item.active {
+  border-color: var(--dsh-accent, #2f6fed);
+  background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 8%, var(--dsh-surface, #fff));
+}
+
+.track-select-btn {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.track-item-title {
+  font: 600 13px / 1.35 var(--dsh-font, system-ui, sans-serif);
+  color: var(--dsh-text, #111);
+}
+
+.track-item.active .track-item-title {
+  color: var(--dsh-accent, #2f6fed);
+}
+
+.track-item-meta {
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--dsh-text-2, #555);
+}
+
+.track-best {
+  font-weight: 700;
+  color: var(--dsh-warning, #e59a24);
+}
+
+.track-tag {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-success, #2f9e5f) 14%, transparent);
+  color: var(--dsh-success, #2f9e5f);
+  font-weight: 600;
+}
+
+.track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.track-mini-btn {
+  padding: 4px 9px;
+  border: 1px solid var(--dsh-border, #e5e5e5);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-bg, #f5f6f8) 65%, var(--dsh-surface, #fff));
+  color: var(--dsh-text-2, #555);
+  font: 600 11px / 1.2 var(--dsh-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.track-mini-btn:hover:not(:disabled) {
+  border-color: var(--dsh-accent, #2f6fed);
+  color: var(--dsh-accent, #2f6fed);
+}
+
+.track-mini-btn.playing {
+  background: var(--dsh-accent, #2f6fed);
+  border-color: transparent;
+  color: var(--dsh-on-accent, #fff);
+}
+
+.track-mini-btn.danger {
+  color: var(--dsh-danger, #d64545);
+}
+
+.track-mini-btn.danger:hover:not(:disabled) {
+  border-color: var(--dsh-danger, #d64545);
+  color: var(--dsh-danger, #d64545);
+}
+
+.track-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .preset-btn {

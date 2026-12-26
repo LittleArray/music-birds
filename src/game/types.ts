@@ -128,6 +128,18 @@ export interface TrackRecord {
   cleared: boolean;
 }
 
+export interface TrackListItem {
+  id: string;
+  label: string;
+  beatCount: number;
+  bpm?: number;
+  hasAudio: boolean;
+  audioName: string;
+  hasCustomBeatmap: boolean;
+  hasCustomAudio: boolean;
+  bestScore: number;
+}
+
 export interface Pipe {
   t: number;
   gapTop: number;
@@ -149,6 +161,7 @@ export interface LevelData {
   checkpoints: number[];
   yStart: number;
   vyStart: number;
+  introLaunchT: number;
   baseY: number;
   peakY: number;
   endT: number;

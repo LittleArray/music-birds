@@ -397,12 +397,15 @@ export function updateEffects(
     fx.squashY = Math.max(0.6, Math.min(1.45, fx.squashY + fx.squashVelY * dt));
   }
 
-  // Update particles
-  for (let i = fx.particles.length - 1; i >= 0; i--) {
-    const p = fx.particles[i];
+  // Update particles (O(1) swap-and-pop removal for unordered particles)
+  const particles = fx.particles;
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
     p.life -= dt;
     if (p.life <= 0) {
-      fx.particles.splice(i, 1);
+      const last = particles.length - 1;
+      if (i !== last) particles[i] = particles[last];
+      particles.pop();
       continue;
     }
     const drag = Math.exp(-p.drag * dt);
@@ -466,10 +469,15 @@ export function updateEffects(
       if (fx.speedLines.length > 24) fx.speedLines.shift();
     }
   }
-  for (let i = fx.speedLines.length - 1; i >= 0; i--) {
-    const sl = fx.speedLines[i];
+  const speedLines = fx.speedLines;
+  for (let i = speedLines.length - 1; i >= 0; i--) {
+    const sl = speedLines[i];
     sl.x -= sl.speed * dt;
-    if (sl.x + sl.len < -20) fx.speedLines.splice(i, 1);
+    if (sl.x + sl.len < -20) {
+      const last = speedLines.length - 1;
+      if (i !== last) speedLines[i] = speedLines[last];
+      speedLines.pop();
+    }
   }
 }
 

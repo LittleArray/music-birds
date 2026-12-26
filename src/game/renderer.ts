@@ -77,6 +77,45 @@ function skyNightFactor(skyColor: string): number {
   return Math.max(0, Math.min(1, (0.58 - lum) / 0.42));
 }
 
+function cameraBleed(W: number, H: number, zoom: number, tilt: number): number {
+  const z = Math.max(0.35, zoom);
+  const cosT = Math.abs(Math.cos(tilt));
+  const sinT = Math.abs(Math.sin(tilt));
+  const halfW = (W * cosT + H * sinT) / (2 * z);
+  return Math.max(64, Math.ceil(halfW - W * 0.5) + 64);
+}
+
+interface StarDef {
+  h1: number;
+  h2: number;
+  h3: number;
+  parallax: number;
+  twinkleSpeed: number;
+  phase: number;
+  isBright: boolean;
+  baseR: number;
+  colorIdx: 0 | 1 | 2;
+}
+
+const STAR_FIELD: readonly StarDef[] = Array.from({ length: 95 }, (_, i) => {
+  const h1 = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
+  const h2 = Math.abs(Math.sin(i * 269.5 + 183.3) * 19341.123) % 1;
+  const h3 = Math.abs(Math.sin(i * 419.2 + 97.1) * 28411.719) % 1;
+  const isBright = i % 5 === 0;
+  const colorIdx: 0 | 1 | 2 = i % 9 === 0 ? 1 : i % 7 === 0 ? 2 : 0;
+  return {
+    h1,
+    h2,
+    h3,
+    parallax: 0.35 + h3 * 0.65,
+    twinkleSpeed: 1.6 + h3 * 3.4,
+    phase: i * 2.37,
+    isBright,
+    baseR: isBright ? 1.5 + h3 * 1.15 : 0.75 + h3 * 0.95,
+    colorIdx,
+  };
+});
+
 function drawRadialGlow(
   g: CanvasRenderingContext2D,
   x: number,
@@ -86,16 +125,136 @@ function drawRadialGlow(
   alpha: number,
 ): void {
   if (alpha <= 0.005 || radius <= 0.5) return;
-  const grad = g.createRadialGradient(x, y, 0, x, y, radius);
-  grad.addColorStop(0, color);
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  // Cheap zero-allocation soft glow (avoids per-prop createRadialGradient overhead every frame)
   g.save();
-  g.globalAlpha = alpha;
-  g.fillStyle = grad;
+  g.fillStyle = color;
+  g.globalAlpha = alpha * 0.36;
   g.beginPath();
   g.arc(x, y, radius, 0, Math.PI * 2);
   g.fill();
+  g.globalAlpha = alpha * 0.58;
+  g.beginPath();
+  g.arc(x, y, radius * 0.48, 0, Math.PI * 2);
+  g.fill();
   g.restore();
+}
+
+function drawNightStars(
+  g: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  S: SimulationState,
+  C: ThemeColors,
+  night: number,
+): void {
+  if (night <= 0.02) return;
+
+  const spanX = W * 1.9;
+  const offX = -W * 0.45;
+  const topY = -H * 0.32;
+  const spanY = H * 1.08;
+  const pulse = S.fx.beatPulse;
+  const drift = S.time * W * 0.004;
+  const palette = [C.text, C.warning, C.accent];
+
+  g.save();
+  g.lineCap = 'round';
+  for (let i = 0; i < STAR_FIELD.length; i++) {
+    const st = STAR_FIELD[i];
+    const rawX = (st.h1 * spanX - drift * st.parallax) % spanX;
+    const x = (rawX < 0 ? rawX + spanX : rawX) + offX;
+    const y = topY + st.h2 * spanY;
+
+    // Fade stars gently near the horizon
+    const horizonFade = Math.max(0, Math.min(1, (H * 0.8 - y) / (H * 0.28)));
+    if (horizonFade <= 0.02) continue;
+
+    const twinkle = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(S.time * st.twinkleSpeed + st.phase));
+    const r = st.baseR * (1 + pulse * (st.isBright ? 0.25 : 0.08));
+    const color = palette[st.colorIdx];
+    const alpha = night * horizonFade * twinkle * (st.isBright ? 0.92 : 0.68);
+
+    g.globalAlpha = alpha;
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+
+    // 4-point sparkle glint on bright stars
+    if (st.isBright) {
+      const arm = r * (2.6 + pulse * 1.4);
+      g.globalAlpha = alpha * 0.48;
+      g.strokeStyle = color;
+      g.lineWidth = Math.max(0.8, r * 0.42);
+      g.beginPath();
+      g.moveTo(x - arm, y);
+      g.lineTo(x + arm, y);
+      g.moveTo(x, y - arm);
+      g.lineTo(x, y + arm);
+      g.stroke();
+    }
+  }
+
+  // Subtle occasional shooting star gliding across the night sky
+  const cycle = 7.2;
+  const phase = (S.time + 2.1) % cycle;
+  if (phase < 0.85) {
+    const idx = Math.floor((S.time + 2.1) / cycle);
+    const u = phase / 0.85;
+    const sx0 = W * (0.25 + ((Math.abs(Math.sin(idx * 91.7) * 43758.5) % 1) * 0.55));
+    const sy0 = H * (0.06 + ((Math.abs(Math.sin(idx * 53.3) * 19341.1) % 1) * 0.22));
+    const travelX = -W * 0.22;
+    const travelY = H * 0.14;
+    const headX = sx0 + travelX * u;
+    const headY = sy0 + travelY * u;
+    const tailLen = 0.22;
+    const tailU = Math.max(0, u - tailLen);
+    const tailX = sx0 + travelX * tailU;
+    const tailY = sy0 + travelY * tailU;
+    const fade = Math.sin(u * Math.PI);
+
+    const grad = g.createLinearGradient(headX, headY, tailX, tailY);
+    grad.addColorStop(0, C.text);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = night * fade * 0.72;
+    g.strokeStyle = grad;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(headX, headY);
+    g.lineTo(tailX, tailY);
+    g.stroke();
+
+    g.globalAlpha = night * fade * 0.9;
+    g.fillStyle = C.text;
+    g.beginPath();
+    g.arc(headX, headY, 1.8, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  g.restore();
+}
+
+function drawSkyBackdrop(
+  g: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  S: SimulationState,
+  C: ThemeColors,
+): void {
+  // Screen-space sky fill covers 100% of viewport at any camera zoom/rotation with zero overdraw
+  g.fillStyle = C.sky;
+  g.fillRect(0, 0, W, H);
+
+  if (S.altitudeRatio > 0.05) {
+    const grad = g.createLinearGradient(0, 0, 0, H * 0.78);
+    grad.addColorStop(0, C.accent);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.save();
+    g.globalAlpha = S.altitudeRatio * 0.16;
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+    g.restore();
+  }
 }
 
 function drawSky(
@@ -105,24 +264,12 @@ function drawSky(
   S: SimulationState,
   C: ThemeColors,
 ): void {
-  // Generous oversized sky fill so large zoom-outs and 360° rotations never expose blank edges
-  const pad = Math.max(W, H) * 2.5;
-  g.fillStyle = C.sky;
-  g.fillRect(-pad, -pad, W + pad * 2, H + pad * 2);
-
-  // Subtle high-altitude atmospheric gradient at top of sky as the bird climbs
-  if (S.altitudeRatio > 0.05) {
-    const grad = g.createLinearGradient(0, -H * 0.25, 0, H * 0.78);
-    grad.addColorStop(0, C.accent);
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.save();
-    g.globalAlpha = S.altitudeRatio * 0.16;
-    g.fillStyle = grad;
-    g.fillRect(-pad, -pad, W + pad * 2, H + pad * 2);
-    g.restore();
+  const night = skyNightFactor(C.sky);
+  if (night > 0.02) {
+    drawNightStars(g, W, H, S, C, night);
   }
 
-  // Beat-reactive sun + soft outer halo
+  // Beat-reactive sun / moon + soft outer halo
   const pulse = S.fx.beatPulse;
   const sunX = W * 0.82;
   const sunY = H * 0.16;
@@ -191,9 +338,10 @@ function drawHills(
   H: number,
   S: SimulationState,
   C: ThemeColors,
+  bleed: number,
 ): void {
   const gh = H * GROUND_H;
-  const pad = Math.max(W, H) * 1.4;
+  const pad = bleed;
   const beatLift = S.fx.beatPulse * H * 0.008;
   // Plains & distant hills gently sink downward as altitude rises
   const sinkY = S.altitudeRatio * H * 0.36;
@@ -210,7 +358,7 @@ function drawHills(
     g.fillStyle = C.success;
     g.beginPath();
     g.moveTo(-pad, H + pad);
-    for (let x = -pad; x <= W + pad; x += 8) {
+    for (let x = -pad; x <= W + pad; x += 24) {
       g.lineTo(x, base + Math.sin((x + off) / waveLen + layer * 1.9) * amp);
     }
     g.lineTo(W + pad, H + pad);
@@ -231,6 +379,7 @@ function drawPlainsScenery(
   H: number,
   S: SimulationState,
   C: ThemeColors,
+  bleed: number,
 ): void {
   const plainVis = Math.max(0, Math.min(1, 1 - (S.altitudeRatio - 0.15) / 0.65));
   if (plainVis <= 0.01) return;
@@ -240,7 +389,7 @@ function drawPlainsScenery(
   // only sink smoothly below the floor as the bird climbs into the upper cloud layer.
   const sinkY = Math.max(0, S.altitudeRatio - 0.4) * H * 0.28;
   const groundY = H - gh + sinkY;
-  const pad = Math.max(W, H) * 0.65;
+  const pad = bleed;
   const unit = Math.max(44, H * 0.22);
   const night = skyNightFactor(C.sky);
   // Smooth continuous scroll synced with simulation time
@@ -258,7 +407,7 @@ function drawPlainsScenery(
   g.fillStyle = C.success;
   g.beginPath();
   g.moveTo(-pad, groundY + meadowH);
-  for (let x = -pad; x <= W + pad; x += 18) {
+  for (let x = -pad; x <= W + pad; x += 32) {
     const wave = Math.sin((x + scrollPx) * 0.018) * H * 0.008;
     g.lineTo(x, groundY - meadowH * 0.55 + wave);
   }
@@ -387,14 +536,13 @@ function drawPlainsScenery(
         const sx = chimX + Math.sin(phase * Math.PI * 2 + idx) * houseW * 0.12 - phase * houseW * 0.18;
         const sy = chimTop - phase * houseH * 0.95;
         const sr = houseW * (0.06 + phase * 0.1);
-        g.save();
         g.globalAlpha = plainVis * (1 - phase) * (0.22 + night * 0.1);
         g.fillStyle = C.text;
         g.beginPath();
         g.arc(sx, sy, sr, 0, Math.PI * 2);
         g.fill();
-        g.restore();
       }
+      g.globalAlpha = plainVis * (0.38 + night * 0.16);
 
       // House wall
       g.fillStyle = C.text;
@@ -419,12 +567,11 @@ function drawPlainsScenery(
     } else if (h < 0.84) {
       // --- Swaying Plains Trees (摇曳树木) ---
       const treeCount = h2 > 0.5 ? 2 : 1;
+      g.globalAlpha = plainVis * 0.36;
       for (let ti = 0; ti < treeCount; ti++) {
         const tx = x + (ti === 0 ? 0 : unit * 0.22);
         const th = H * (0.048 + ((h2 + ti * 0.27) % 0.4) * 0.05);
         const sway = Math.sin(S.time * 2.2 + idx * 1.7 + ti) * H * 0.004;
-        g.save();
-        g.globalAlpha = plainVis * 0.36;
         // Trunk
         g.fillStyle = C.text;
         g.fillRect(tx - th * 0.08, baseY - th * 0.52, th * 0.16, th * 0.52);
@@ -435,35 +582,29 @@ function drawPlainsScenery(
         g.arc(tx - th * 0.25 + sway * 0.8, baseY - th * 0.56, th * 0.3, 0, Math.PI * 2);
         g.arc(tx + th * 0.25 + sway * 0.8, baseY - th * 0.56, th * 0.3, 0, Math.PI * 2);
         g.fill();
-        g.restore();
       }
     } else {
       // --- Wooden Meadow Fence + Night Lantern Post (木栅栏与夜灯) ---
       const fw = unit * 0.42;
       const fh = H * 0.022;
-      g.save();
       g.globalAlpha = plainVis * (0.3 + night * 0.18);
       g.strokeStyle = C.text;
       g.lineWidth = Math.max(1.2, H * 0.0028);
+      g.beginPath();
       for (let p = 0; p < 4; p++) {
         const px = x - fw / 2 + (fw / 3) * p;
-        g.beginPath();
         g.moveTo(px, baseY);
         g.lineTo(px, baseY - fh);
-        g.stroke();
       }
-      g.beginPath();
       g.moveTo(x - fw / 2, baseY - fh * 0.72);
       g.lineTo(x + fw / 2, baseY - fh * 0.72);
       g.moveTo(x - fw / 2, baseY - fh * 0.35);
       g.lineTo(x + fw / 2, baseY - fh * 0.35);
-      g.stroke();
 
       // Glowing roadside lantern post on dark scenes
       if (night > 0.1) {
         const lampX = x + fw * 0.56;
         const lampTop = baseY - fh * 2.1;
-        g.beginPath();
         g.moveTo(lampX, baseY);
         g.lineTo(lampX, lampTop);
         g.stroke();
@@ -474,8 +615,9 @@ function drawPlainsScenery(
         g.beginPath();
         g.arc(lampX, lampTop, Math.max(2, H * 0.0042), 0, Math.PI * 2);
         g.fill();
+      } else {
+        g.stroke();
       }
-      g.restore();
     }
 
     // Floating warm fireflies above the meadow at night
@@ -484,26 +626,23 @@ function drawPlainsScenery(
       const fy = baseY - H * (0.025 + h * 0.065) + Math.sin(S.time * 2.6 + idx * 1.9) * H * 0.012;
       const glow = 0.45 + 0.55 * Math.sin(S.time * 4.5 + idx * 3.1);
       drawRadialGlow(g, fx, fy, H * 0.022, C.warning, plainVis * night * 0.35 * glow);
-      g.save();
       g.globalAlpha = plainVis * night * 0.85 * glow;
       g.fillStyle = C.warning;
       g.beginPath();
       g.arc(fx, fy, Math.max(1.3, H * 0.0026), 0, Math.PI * 2);
       g.fill();
-      g.restore();
     }
 
-    // Swaying grass tufts along every tile
-    g.save();
+    // Swaying grass tufts along every tile (batched into 1 stroke per tile)
     g.globalAlpha = plainVis * 0.42;
     g.strokeStyle = C.success;
     g.lineWidth = Math.max(1.2, H * 0.0024);
     g.lineCap = 'round';
+    g.beginPath();
     for (let gi = 0; gi < 3; gi++) {
       const gx = x + (gi - 1) * (unit * 0.31) + h2 * unit * 0.1;
       const ghBlade = H * (0.012 + ((gi + h) % 0.5) * 0.012);
       const bend = Math.sin(S.time * 3.4 + idx * 2.1 + gi * 1.4) * ghBlade * 0.45;
-      g.beginPath();
       g.moveTo(gx, baseY);
       g.quadraticCurveTo(gx + bend * 0.5, baseY - ghBlade * 0.6, gx + bend, baseY - ghBlade);
       g.moveTo(gx + 3, baseY);
@@ -513,9 +652,8 @@ function drawPlainsScenery(
         gx + 4 + bend * 1.1,
         baseY - ghBlade * 0.8,
       );
-      g.stroke();
     }
-    g.restore();
+    g.stroke();
   }
 
   g.restore();
@@ -620,15 +758,22 @@ function drawPipes(
   const zoomScale = Math.max(0.25, effectiveZoom);
   const cullMargin = Math.max(W, H) * (1.2 / zoomScale);
 
-  for (const pipe of lv.pipes) {
-    const cx = birdXPx + SPEED_H * (pipe.t - S.song) * H;
+  const speedPx = SPEED_H * H;
+  const maxX = W + cullMargin;
+  const minRightX = -cullMargin;
+
+  g.save();
+  for (let i = 0; i < lv.pipes.length; i++) {
+    const pipe = lv.pipes[i];
+    const cx = birdXPx + speedPx * (pipe.t - S.song);
     const x = cx - pw / 2;
-    if (x > W + cullMargin || x + pw + over < -cullMargin) continue;
+    if (x > maxX) break;
+    if (x + pw + over < minRightX) continue;
     const top = (pipe.gapTop - S.camY) * H;
     const bottom = (pipe.gapBottom - S.camY) * H;
     const flash = pipe.clearFlash || 0;
 
-    g.save();
+    g.globalAlpha = 1;
     g.fillStyle = C.success;
     g.fillRect(x, -topBleed, pw, Math.max(0, top + topBleed));
     g.fillRect(x, bottom, pw, Math.max(0, H - gh - bottom));
@@ -659,8 +804,8 @@ function drawPipes(
       roundRect(g, x - over, bottom, pw + over * 2, capH, capH * 0.35);
       g.fill();
     }
-    g.restore();
   }
+  g.restore();
 }
 
 function drawGround(
@@ -669,9 +814,10 @@ function drawGround(
   H: number,
   S: SimulationState,
   C: ThemeColors,
+  bleed: number,
 ): void {
   const gh = H * GROUND_H;
-  const pad = Math.max(W, H) * 2.2;
+  const pad = bleed;
 
   g.save();
   g.fillStyle = C.border;
@@ -687,12 +833,12 @@ function drawGround(
   g.lineWidth = Math.max(1, H * 0.0035);
   const step = H * GROUND_TILE_H;
   const off = S.ground % step;
+  g.beginPath();
   for (let x = -pad - gh - step; x < W + pad + gh; x += step) {
-    g.beginPath();
     g.moveTo(x - off, H - gh + 5);
     g.lineTo(x - off + gh * 0.75, H);
-    g.stroke();
   }
+  g.stroke();
   g.restore();
 }
 
@@ -758,54 +904,63 @@ function drawParts(
   C: ThemeColors,
 ): void {
   // Legacy golden trail dots
-  for (const p of S.parts) {
+  if (S.parts.length) {
     g.save();
-    g.globalAlpha = Math.max(0, p.life / p.max) * 0.8;
     g.fillStyle = C.warning;
-    g.beginPath();
-    g.arc(p.x, p.y, p.s, 0, Math.PI * 2);
-    g.fill();
+    for (const p of S.parts) {
+      g.globalAlpha = Math.max(0, p.life / p.max) * 0.8;
+      g.beginPath();
+      g.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+      g.fill();
+    }
     g.restore();
   }
 
   // Rich particles (feathers, sparks, confetti)
+  if (!S.fx.particles.length) return;
+  g.save();
+  g.lineCap = 'round';
   for (const p of S.fx.particles) {
     const ratio = Math.max(0, p.life / p.max);
-    g.save();
     g.globalAlpha = Math.min(1, ratio * 1.25);
     const fill = resolveColor(p.color, C);
-    g.fillStyle = fill;
-    g.strokeStyle = fill;
 
     if (p.kind === 'spark') {
       const speed = Math.hypot(p.vx, p.vy);
       const nx = speed > 1 ? p.vx / speed : 1;
       const ny = speed > 1 ? p.vy / speed : 0;
       const len = Math.max(p.size * 1.6, Math.min(p.size * 6, speed * 0.032));
+      g.strokeStyle = fill;
       g.lineWidth = Math.max(1.4, p.size * 0.75 * ratio);
-      g.lineCap = 'round';
       g.beginPath();
       g.moveTo(p.x, p.y);
       g.lineTo(p.x - nx * len, p.y - ny * len);
       g.stroke();
     } else if (p.kind === 'feather') {
+      g.save();
+      g.fillStyle = fill;
       g.translate(p.x, p.y);
       g.rotate(p.rot);
       g.beginPath();
       g.ellipse(0, 0, p.size * 1.35, p.size * 0.48, 0, 0, Math.PI * 2);
       g.fill();
+      g.restore();
     } else if (p.kind === 'confetti') {
+      g.save();
+      g.fillStyle = fill;
       g.translate(p.x, p.y);
       g.rotate(p.rot);
       const flip = Math.cos(p.rot * 2.2);
       g.fillRect(-p.size * 0.6, -p.size * 0.35 * flip, p.size * 1.2, p.size * 0.7 * Math.abs(flip) + 1);
+      g.restore();
     } else {
+      g.fillStyle = fill;
       g.beginPath();
       g.arc(p.x, p.y, p.size * ratio, 0, Math.PI * 2);
       g.fill();
     }
-    g.restore();
   }
+  g.restore();
 }
 
 function drawShockwaves(
@@ -813,19 +968,20 @@ function drawShockwaves(
   S: SimulationState,
   C: ThemeColors,
 ): void {
+  if (!S.fx.rings.length) return;
+  g.save();
   for (const ring of S.fx.rings) {
     const k = 1 - Math.max(0, ring.life / ring.max);
     const ease = 1 - (1 - k) * (1 - k);
     const radius = ring.r0 + (ring.r1 - ring.r0) * ease;
-    g.save();
     g.globalAlpha = (1 - k) * 0.82;
     g.strokeStyle = resolveColor(ring.color, C);
     g.lineWidth = Math.max(1, ring.lineWidth * (1 - k * 0.65));
     g.beginPath();
     g.arc(ring.x, ring.y, radius, 0, Math.PI * 2);
     g.stroke();
-    g.restore();
   }
+  g.restore();
 }
 
 function drawClicks(
@@ -835,25 +991,26 @@ function drawClicks(
   C: ThemeColors,
   screenSpace: boolean,
 ): void {
+  if (!S.clicks.length) return;
   const base = H * R_H;
+  g.save();
+  g.strokeStyle = C.accent;
+  g.fillStyle = C.accent;
+  g.lineWidth = Math.max(1.5, base * 0.18);
   for (const ck of S.clicks) {
     if (Boolean(ck.screenSpace) !== screenSpace) continue;
     const k = 1 - ck.life / ck.max;
-    g.save();
     g.globalAlpha = (1 - k) * 0.85;
-    g.strokeStyle = C.accent;
-    g.lineWidth = Math.max(1.5, base * 0.18);
     g.beginPath();
     g.arc(ck.x, ck.y, base * 0.45 + k * base * 1.7, 0, Math.PI * 2);
     g.stroke();
 
     g.globalAlpha = (1 - k) * 0.35;
-    g.fillStyle = C.accent;
     g.beginPath();
     g.arc(ck.x, ck.y, Math.max(1, base * 0.3 * (1 - k)), 0, Math.PI * 2);
     g.fill();
-    g.restore();
   }
+  g.restore();
 }
 
 function drawBirdBody(
@@ -1168,55 +1325,63 @@ function drawPathGuide(
   const maxVisibleX = W + baseR * 4 + extraVis;
   const minVisibleX = -baseR * 4 - extraVis;
 
-  const firstT = lv.beats[0].t;
   const lastT = lv.beats[lv.N - 1].t;
   const minVisibleT = Math.max(0, song + (minVisibleX - birdXPx) / (SPEED_H * H));
   const maxVisibleT = Math.min(lastT, song + (maxVisibleX - birdXPx) / (SPEED_H * H));
 
   g.save();
 
-  // 1. ADOFAI brick-style path bands between consecutive beats
+  // Locate visible beat index window around S.nextBeat to avoid scanning entire song every frame
+  const speedPx = SPEED_H * H;
+  let startIdx = Math.min(lv.beats.length - 1, Math.max(0, S.nextBeat));
+  while (startIdx > 0 && birdXPx + speedPx * (lv.beats[startIdx - 1].t - song) >= minVisibleX) {
+    startIdx -= 1;
+  }
+  let endIdx = Math.min(lv.beats.length - 1, Math.max(startIdx, S.nextBeat));
+  while (endIdx + 1 < lv.beats.length && birdXPx + speedPx * (lv.beats[endIdx].t - song) <= maxVisibleX) {
+    endIdx += 1;
+  }
+
+  // 1. ADOFAI brick-style path bands between consecutive beats (batched into 2 strokes: past & future)
   g.lineWidth = Math.max(4, baseR * 0.9);
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  for (let j = 1; j < lv.beats.length; j++) {
-    const b0 = lv.beats[j - 1];
-    const b1 = lv.beats[j];
-    const x0 = birdXPx + SPEED_H * (b0.t - song) * H;
-    const x1 = birdXPx + SPEED_H * (b1.t - song) * H;
-    if (x1 < minVisibleX || x0 > maxVisibleX) continue;
+  g.strokeStyle = C.accent;
 
-    g.strokeStyle = C.accent;
-    g.globalAlpha = b1.t <= song ? 0.28 : 0.14;
+  for (let pass = 0; pass < 2; pass++) {
+    const isPastPass = pass === 0;
+    g.globalAlpha = isPastPass ? 0.28 : 0.14;
     g.beginPath();
-    let started = false;
-    for (let t = b0.t; t < b1.t; t += 0.02) {
-      const xx = birdXPx + SPEED_H * (t - song) * H;
-      const yy = (pathYAt(lv.path, t) - S.camY) * H;
-      if (!started) {
-        g.moveTo(xx, yy);
-        started = true;
-      } else {
-        g.lineTo(xx, yy);
+    let hasSeg = false;
+    const jStart = Math.max(1, startIdx);
+    for (let j = jStart; j <= endIdx; j++) {
+      const b0 = lv.beats[j - 1];
+      const b1 = lv.beats[j];
+      if ((b1.t <= song) !== isPastPass) continue;
+      const x0 = birdXPx + speedPx * (b0.t - song);
+      const x1 = birdXPx + speedPx * (b1.t - song);
+      if (x1 < minVisibleX || x0 > maxVisibleX) continue;
+
+      hasSeg = true;
+      g.moveTo(x0, (pathYAt(lv.path, b0.t) - S.camY) * H);
+      for (let t = b0.t + 0.04; t < b1.t; t += 0.04) {
+        g.lineTo(birdXPx + speedPx * (t - song), (pathYAt(lv.path, t) - S.camY) * H);
       }
+      g.lineTo(x1, (pathYAt(lv.path, b1.t) - S.camY) * H);
     }
-    const endX = birdXPx + SPEED_H * (b1.t - song) * H;
-    const endY = (pathYAt(lv.path, b1.t) - S.camY) * H;
-    if (!started) g.moveTo(endX, endY);
-    else g.lineTo(endX, endY);
-    g.stroke();
+    if (hasSeg) g.stroke();
   }
 
-  // 2. Thin solid centerline across visible portion of the path
+  // 2. Thin solid centerline across visible portion of the path (starts from t=0 to guide into beat 0)
   if (maxVisibleT > minVisibleT) {
     g.strokeStyle = C.accent;
     g.lineWidth = Math.max(1, baseR * 0.08);
     g.globalAlpha = 0.3;
     g.beginPath();
     let started = false;
-    const startT = Math.max(firstT, minVisibleT);
-    for (let t = startT; t <= maxVisibleT + 1e-9; t += 0.02) {
-      const xx = birdXPx + SPEED_H * (t - song) * H;
+    const startT = Math.max(0, minVisibleT);
+    for (let t = startT; t <= maxVisibleT + 1e-9; t += 0.04) {
+      const xx = birdXPx + speedPx * (t - song);
       const yy = (pathYAt(lv.path, t) - S.camY) * H;
       if (!started) {
         g.moveTo(xx, yy);
@@ -1228,10 +1393,10 @@ function drawPathGuide(
     if (started) g.stroke();
   }
 
-  // 3. Past beat judgment dots, future beat rings, and checkpoint flags
-  for (let i = 0; i < lv.beats.length; i++) {
+  // 3. Past beat judgment dots, future beat rings, and checkpoint flags (visible window only)
+  for (let i = startIdx; i <= endIdx; i++) {
     const beat = lv.beats[i];
-    const xx = birdXPx + SPEED_H * (beat.t - song) * H;
+    const xx = birdXPx + speedPx * (beat.t - song);
     if (xx < minVisibleX || xx > maxVisibleX) continue;
     const yy = (beat.y - S.camY) * H;
 
@@ -1295,6 +1460,74 @@ function drawPathGuide(
   g.restore();
 }
 
+interface TextSprite {
+  canvas: HTMLCanvasElement;
+  w: number;
+  h: number;
+}
+
+const textSpriteCache = new Map<string, TextSprite>();
+const vignetteCache = new WeakMap<
+  CanvasRenderingContext2D,
+  { key: string; grad: CanvasGradient }
+>();
+
+function quantizeColorKey(color: string): string {
+  if (!color.startsWith('rgb')) return color;
+  const m = color.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  if (!m) return color;
+  const r = Number(m[1]) & ~15;
+  const g = Number(m[2]) & ~15;
+  const b = Number(m[3]) & ~15;
+  return `rgb(${r},${g},${b})`;
+}
+
+function getFloatingTextSprite(
+  text: string,
+  fillColor: string,
+  strokeColor: string,
+  baseFont: number,
+): TextSprite | null {
+  const qFill = quantizeColorKey(fillColor);
+  const qStroke = quantizeColorKey(strokeColor);
+  const key = `${baseFont}|${qFill}|${qStroke}|${text}`;
+  const cached = textSpriteCache.get(key);
+  if (cached) return cached;
+
+  const off = document.createElement('canvas');
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  const fontStr = `800 ${baseFont}px 'Cascadia Mono', Consolas, 'Segoe UI', 'Microsoft YaHei UI', sans-serif`;
+  octx.font = fontStr;
+  const metrics = octx.measureText(text);
+  const pad = 10;
+  const w = Math.max(8, Math.ceil(metrics.width) + pad * 2);
+  const h = Math.max(8, Math.ceil(baseFont * 1.45) + pad * 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  off.width = Math.ceil(w * dpr);
+  off.height = Math.ceil(h * dpr);
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  octx.font = fontStr;
+  octx.textAlign = 'center';
+  octx.textBaseline = 'middle';
+  octx.lineWidth = 3.5;
+  octx.lineJoin = 'round';
+  octx.strokeStyle = strokeColor;
+  octx.strokeText(text, w * 0.5, h * 0.5);
+  octx.fillStyle = fillColor;
+  octx.fillText(text, w * 0.5, h * 0.5);
+
+  if (textSpriteCache.size >= 48) {
+    const firstKey = textSpriteCache.keys().next().value;
+    if (firstKey !== undefined) textSpriteCache.delete(firstKey);
+  }
+  const sprite: TextSprite = { canvas: off, w, h };
+  textSpriteCache.set(key, sprite);
+  return sprite;
+}
+
 function drawFloatingTexts(
   g: CanvasRenderingContext2D,
   H: number,
@@ -1312,19 +1545,16 @@ function drawFloatingTexts(
         ? 0.7 + (progress / 0.18) * 0.52
         : 1.22 - Math.min(1, (progress - 0.18) / 0.22) * 0.22;
     const alpha = progress > 0.65 ? Math.max(0, (1 - progress) / 0.35) : 1;
+    const fillColor = resolveColor(tx.color, C);
+    const sprite = getFloatingTextSprite(tx.text, fillColor, C.sky, baseFont);
+    if (!sprite) continue;
 
+    const scale = pop * tx.scale;
+    const dw = sprite.w * scale;
+    const dh = sprite.h * scale;
     g.save();
-    g.translate(tx.x, tx.y);
-    g.scale(pop * tx.scale, pop * tx.scale);
     g.globalAlpha = alpha;
-    g.font = `800 ${baseFont}px 'Cascadia Mono', Consolas, 'Segoe UI', 'Microsoft YaHei UI', sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineWidth = 3.5;
-    g.strokeStyle = C.sky;
-    g.strokeText(tx.text, 0, 0);
-    g.fillStyle = resolveColor(tx.color, C);
-    g.fillText(tx.text, 0, 0);
+    g.drawImage(sprite.canvas, tx.x - dw * 0.5, tx.y - dh * 0.5, dw, dh);
     g.restore();
   }
 }
@@ -1348,19 +1578,26 @@ function drawScreenOverlayFX(
   // Subtle rhythmic vignette during active play
   if (S.mode === 'play' && (S.fx.beatPulse > 0.02 || S.golden)) {
     const intensity = S.fx.beatPulse * 0.14 + (S.golden ? 0.08 : 0);
-    const grad = g.createRadialGradient(
-      W * 0.5,
-      H * 0.5,
-      Math.min(W, H) * 0.34,
-      W * 0.5,
-      H * 0.5,
-      Math.max(W, H) * 0.72,
-    );
-    grad.addColorStop(0, 'rgba(0,0,0,0)');
-    grad.addColorStop(1, S.golden ? C.warning : C.accent);
+    const vigColor = S.golden ? C.warning : C.accent;
+    const key = `${W}|${H}|${vigColor}`;
+    let cached = vignetteCache.get(g);
+    if (!cached || cached.key !== key) {
+      const grad = g.createRadialGradient(
+        W * 0.5,
+        H * 0.5,
+        Math.min(W, H) * 0.34,
+        W * 0.5,
+        H * 0.5,
+        Math.max(W, H) * 0.72,
+      );
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, vigColor);
+      cached = { key, grad };
+      vignetteCache.set(g, cached);
+    }
     g.save();
     g.globalAlpha = intensity;
-    g.fillStyle = grad;
+    g.fillStyle = cached.grad;
     g.fillRect(0, 0, W, H);
     g.restore();
   }
@@ -1374,9 +1611,11 @@ export function drawGameFrame(
   C: ThemeColors,
 ): void {
   if (!W || !H) return;
-  g.clearRect(0, 0, W, H);
+
+  drawSkyBackdrop(g, W, H, S, C);
 
   const cam = getCameraTransform(S.camera, W, H);
+  const bleed = cameraBleed(W, H, cam.zoom, cam.tilt);
 
   g.save();
   // Apply dynamic camera transform around canvas center
@@ -1388,12 +1627,12 @@ export function drawGameFrame(
   drawSky(g, W, H, S, C);
   drawSpeedLines(g, S, C);
   drawClouds(g, H, S, C);
-  drawHills(g, W, H, S, C);
-  drawPlainsScenery(g, W, H, S, C);
+  drawHills(g, W, H, S, C, bleed);
+  drawPlainsScenery(g, W, H, S, C, bleed);
 
   if (S.mode !== 'ready' && S.level) {
     drawPipes(g, W, H, S, C, cam.zoom);
-    drawGround(g, W, H, S, C);
+    drawGround(g, W, H, S, C, bleed);
     drawTrail(g, H, S, C);
     drawParts(g, S, C);
     drawShockwaves(g, S, C);
@@ -1403,7 +1642,7 @@ export function drawGameFrame(
     drawPathGuide(g, W, H, S, C, cam.zoom);
     drawFloatingTexts(g, H, S, C);
   } else {
-    drawGround(g, W, H, S, C);
+    drawGround(g, W, H, S, C, bleed);
     drawTrail(g, H, S, C);
     drawParts(g, S, C);
     drawShockwaves(g, S, C);

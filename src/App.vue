@@ -51,6 +51,8 @@ const {
   customBeatmap,
   customAudioName,
   activeTrackInfo,
+  trackList,
+  previewingTrackId,
   handleStagePointerDown,
   handleStartButtonClick,
   continueFromCheckpoint,
@@ -76,6 +78,10 @@ const {
   importBeatmapText,
   importAudioFile,
   clearCustomAudio,
+  replaceTrackBeatmap,
+  replaceTrackAudio,
+  resetTrackCustomization,
+  togglePreviewTrack,
 } = useFlyingBirds(stageRef, canvasRef);
 
 function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
@@ -84,6 +90,19 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
     settingsRef.value?.setError(res.error);
   } else {
     settingsRef.value?.clearError();
+  }
+}
+
+function handleReplaceTrackBeatmap(
+  trackId: string,
+  rawText: string,
+  fallbackTitle?: string,
+): void {
+  const res = replaceTrackBeatmap(trackId, rawText, fallbackTitle);
+  if (!res.ok && res.error) {
+    settingsRef.value?.setTrackError(res.error);
+  } else {
+    settingsRef.value?.clearTrackError();
   }
 }
 </script>
@@ -153,6 +172,8 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       :active-preset-id="activePresetId"
       :custom-beatmap="customBeatmap"
       :custom-audio-name="customAudioName"
+      :track-list="trackList"
+      :previewing-track-id="previewingTrackId"
       :track-info="activeTrackInfo"
       @close="closeSettings"
       @toggle-sound="toggleSound"
@@ -172,6 +193,10 @@ function handleImportBeatmap(rawText: string, fallbackTitle?: string): void {
       @import-beatmap="handleImportBeatmap"
       @import-audio="importAudioFile"
       @clear-audio="clearCustomAudio"
+      @replace-track-beatmap="handleReplaceTrackBeatmap"
+      @replace-track-audio="replaceTrackAudio"
+      @reset-track="resetTrackCustomization"
+      @toggle-preview="togglePreviewTrack"
     />
   </div>
 

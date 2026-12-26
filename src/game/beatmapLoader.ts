@@ -2,6 +2,17 @@ import { NANATSUKAZE_BEATMAP } from './beatmaps/nanatsukaze';
 import { HENCEFORTH_BEATMAP } from './beatmaps/henceforth';
 import { M3_LES_APOLLO_BEATMAP } from './beatmaps/m3-les-apollo';
 import { TIWATE_FOLK_BEATMAP } from './beatmaps/tiwate-folk';
+import { AT_THE_EDGE_BEATMAP } from './beatmaps/at-the-edge';
+import { DOU_DEMO_II_YA_BEATMAP } from './beatmaps/dou-demo-ii-ya';
+import { JOURNEY_BEATMAP } from './beatmaps/journey';
+import { LAST_DAY_BEATMAP } from './beatmaps/last-day';
+import { MAKE_A_MOVE_BEATMAP } from './beatmaps/make-a-move';
+import { MONTAGEM_SIN_NADA_BEATMAP } from './beatmaps/montagem-sin-nada';
+import { NEMURENAI_YORU_BEATMAP } from './beatmaps/nemurenai-yoru';
+import { SEASIDE_STEPS_BEATMAP } from './beatmaps/seaside-steps';
+import { SHANA_BEATMAP } from './beatmaps/shana';
+import { YIMENG_QIANXIAO_BEATMAP } from './beatmaps/yimeng-qianxiao';
+import { ZIZAI_FREE_BEATMAP } from './beatmaps/zizai-free';
 import { DEFAULT_BEATMAP, VALID_HIT_SOUND_IDS } from './constants';
 import { VALID_THEME_IDS } from './themes';
 import type {
@@ -64,6 +75,61 @@ export const PRESET_BEATMAPS: PresetBeatmapEntry[] = [
     id: 'nanatsukaze',
     label: '空耳 - ナナツカゼ（Demucs 低频鼓点）',
     beatmap: NANATSUKAZE_BEATMAP,
+  },
+  {
+    id: 'yimeng-qianxiao',
+    label: '一梦千宵 - 苏逸_Suyi / 洛天依（相位锁定节拍）',
+    beatmap: YIMENG_QIANXIAO_BEATMAP,
+  },
+  {
+    id: 'zizai-free',
+    label: '自在（Free） - BUTON（相位锁定节拍）',
+    beatmap: ZIZAI_FREE_BEATMAP,
+  },
+  {
+    id: 'at-the-edge',
+    label: 'At The Edge - 千坂（相位锁定节拍）',
+    beatmap: AT_THE_EDGE_BEATMAP,
+  },
+  {
+    id: 'journey',
+    label: 'Journey - Kirara Magic / ugumugu（相位锁定节拍）',
+    beatmap: JOURNEY_BEATMAP,
+  },
+  {
+    id: 'last-day',
+    label: 'Last Day (Inst.) - SER（相位锁定节拍）',
+    beatmap: LAST_DAY_BEATMAP,
+  },
+  {
+    id: 'make-a-move',
+    label: 'Make A Move - EMMA WAHLIN（相位锁定节拍）',
+    beatmap: MAKE_A_MOVE_BEATMAP,
+  },
+  {
+    id: 'montagem-sin-nada',
+    label: 'MONTAGEM SIN NADA - Kyrex / Trispect（相位锁定节拍）',
+    beatmap: MONTAGEM_SIN_NADA_BEATMAP,
+  },
+  {
+    id: 'seaside-steps',
+    label: 'Seaside Steps - Orangestar（相位锁定节拍）',
+    beatmap: SEASIDE_STEPS_BEATMAP,
+  },
+  {
+    id: 'shana',
+    label: 'シャナ - Guiano / IA（相位锁定节拍）',
+    beatmap: SHANA_BEATMAP,
+  },
+  {
+    id: 'dou-demo-ii-ya',
+    label: 'どおでもいいや - さんうさぎ / 花隈千冬（相位锁定节拍）',
+    beatmap: DOU_DEMO_II_YA_BEATMAP,
+  },
+  {
+    id: 'nemurenai-yoru',
+    label: 'ねむれないよる (feat. 可不) - shizuku（相位锁定节拍）',
+    beatmap: NEMURENAI_YORU_BEATMAP,
   },
   {
     id: 'default',

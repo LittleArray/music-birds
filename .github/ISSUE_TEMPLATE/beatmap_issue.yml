@@ -1,0 +1,41 @@
+name: 谱面拍点 / 运镜问题
+description: 反馈某首曲目的错拍、半拍偏移、漏拍或不合理动效/场景切换
+title: "[Beatmap]: "
+labels: ["beatmap"]
+body:
+  - type: input
+    id: track
+    attributes:
+      label: 曲目名称 / 文件名
+      placeholder: "例如：MONTAGEM SIN NADA (montagem-sin-nada.ts)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 问题类型
+      options:
+        - 拍点整体偏移 / 半拍错位
+        - 某一进度后拍点漂移
+        - 动效 / 运镜不合理（头晕、倒转、遮挡视线等）
+        - 主题切换 / 音效分段建议
+        - 新曲谱面申请
+    validations:
+      required: true
+
+  - type: input
+    id: time_range
+    attributes:
+      label: 涉及时间段或进度百分比
+      placeholder: "例如：0:44 ~ 结尾（约 52% 进度后）"
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: 具体现象与期望调整
+      description: 请描述听感/观感问题，或说明该时间段希望的镜头/主题效果。
+    validations:
+      required: true
