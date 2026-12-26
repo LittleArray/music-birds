@@ -1921,6 +1921,17 @@ function drawFloatingTexts(
     g.save();
     g.globalAlpha = alpha;
     g.drawImage(sprite.canvas, tx.x - dw * 0.5, tx.y - dh * 0.5, dw, dh);
+    if (tx.subText) {
+      const subFill = resolveColor(tx.subColor ?? 'text', C);
+      const subSprite = getFloatingTextSprite(tx.subText, subFill, C.sky, baseFont);
+      if (subSprite) {
+        const subScale = pop * (tx.subScale ?? 0.95);
+        const subDw = subSprite.w * subScale;
+        const subDh = subSprite.h * subScale;
+        const subY = tx.y + (dh + subDh) * 0.34;
+        g.drawImage(subSprite.canvas, tx.x - subDw * 0.5, subY - subDh * 0.5, subDw, subDh);
+      }
+    }
     g.restore();
   }
 }

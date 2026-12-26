@@ -1772,12 +1772,28 @@ export async function createPixiRenderer(
       if (!entry) continue;
 
       const scale = pop * tx.scale;
+      const dh = entry.h * scale;
       const sp = floatingTextPool.acquire(entry.texture);
       sp.position.set(tx.x, tx.y);
       sp.width = entry.w * scale;
-      sp.height = entry.h * scale;
+      sp.height = dh;
       sp.tint = 0xffffff;
       sp.alpha = alpha;
+
+      if (tx.subText) {
+        const subFillCss = resolveColor(tx.subColor ?? 'text', C);
+        const subEntry = getPixiTextTexture(tx.subText, subFillCss, C.sky, baseFont);
+        if (subEntry) {
+          const subScale = pop * (tx.subScale ?? 0.95);
+          const subDh = subEntry.h * subScale;
+          const subSp = floatingTextPool.acquire(subEntry.texture);
+          subSp.position.set(tx.x, tx.y + (dh + subDh) * 0.34);
+          subSp.width = subEntry.w * subScale;
+          subSp.height = subDh;
+          subSp.tint = 0xffffff;
+          subSp.alpha = alpha;
+        }
+      }
     }
   }
 

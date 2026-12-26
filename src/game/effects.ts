@@ -40,6 +40,9 @@ export interface FloatingText {
   max: number;
   scale: number;
   color: 'accent' | 'warning' | 'success' | 'danger' | 'text';
+  subText?: string;
+  subColor?: 'accent' | 'warning' | 'success' | 'danger' | 'text';
+  subScale?: number;
 }
 
 export interface TrailPoint {
@@ -371,6 +374,9 @@ export function spawnFloatingText(
   y: number,
   color: FloatingText['color'],
   scale = 1,
+  subText?: string,
+  subColor?: FloatingText['color'],
+  subScale = 1,
 ): void {
   fx.texts.push({
     text,
@@ -381,6 +387,9 @@ export function spawnFloatingText(
     max: 0.62,
     scale,
     color,
+    subText,
+    subColor,
+    subScale,
   });
   if (fx.texts.length > 8) fx.texts.shift();
 }

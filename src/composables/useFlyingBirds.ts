@@ -940,15 +940,12 @@ export function useFlyingBirds(
     const birdR = height * R_H;
     const beat = sim.level?.beats[beatIndex];
     const element = beat ? (beat.fire ? 'fire' : 'ice') : undefined;
-    const customText = beat?.text;
-    const label = customText ?? (isAuto ? 'AUTO' : judgmentLabel(judgment));
-    const color =
-      customText && beat?.textColor
-        ? beat.textColor
-        : isAuto
-          ? 'accent'
-          : judgmentColor(judgment);
-    const scaleMul = customText && beat?.textScale ? beat.textScale : 1;
+    const label = isAuto ? 'AUTO' : judgmentLabel(judgment);
+    const color = isAuto ? 'accent' : judgmentColor(judgment);
+    const subText = beat?.text;
+    const subColor = beat?.textColor ?? 'text';
+    const subScale = (beat?.textScale ?? 1) * 0.95;
+    const extraLift = subText ? birdR * 0.45 : 0;
 
     sim.fx.beatPulse = 1;
     sim.fx.combo += 1;
@@ -965,16 +962,46 @@ export function useFlyingBirds(
       // Visual-only micro-hitstop (zero song/BGM desync!)
       sim.fx.birdFreezeTimer = 0.028;
       sim.fx.impactFlashTimer = 0.048;
-      spawnFloatingText(sim.fx, label, bx, by - birdR * 2.1, color, 1.05 * scaleMul);
+      spawnFloatingText(
+        sim.fx,
+        label,
+        bx,
+        by - birdR * 2.1 - extraLift,
+        color,
+        1.05,
+        subText,
+        subColor,
+        subScale,
+      );
     } else if (judgment === 'EPERFECT' || judgment === 'LPERFECT') {
       punchZoom(sim.camera, 0.25);
       punchTilt(sim.camera, tiltDir * 0.09);
       punchKick(sim.camera, -1.5, -3);
-      spawnFloatingText(sim.fx, label, bx, by - birdR * 2.0, color, 0.94 * scaleMul);
+      spawnFloatingText(
+        sim.fx,
+        label,
+        bx,
+        by - birdR * 2.0 - extraLift,
+        color,
+        0.94,
+        subText,
+        subColor,
+        subScale,
+      );
     } else {
       punchZoom(sim.camera, 0.18);
       punchKick(sim.camera, -1, -2);
-      spawnFloatingText(sim.fx, label, bx, by - birdR * 1.9, color, 0.88 * scaleMul);
+      spawnFloatingText(
+        sim.fx,
+        label,
+        bx,
+        by - birdR * 1.9 - extraLift,
+        color,
+        0.88,
+        subText,
+        subColor,
+        subScale,
+      );
     }
 
     spawnFlapBurst(sim.fx, bx, by, birdR, sim.golden, judgment, element);

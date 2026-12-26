@@ -54,7 +54,7 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 | `taps` | `number[]` | 二选一 | 拍点时间戳数组（单位：**秒**，必须为非负数字，导入时会自动升序排序） |
 | `sections` | `Section[]` | 二选一 | BPM 分段数组，每项为 `{ "bpm": number, "beats": number }` |
 | `events` | `CameraEvent[]` | 否 | 镜头演出事件数组，可在指定时刻触发大范围缩放、旋转（含 360° 桶滚）、平移、震屏、色散与闪屏 |
-| `beatTexts` | `BeatText[]` | 否 | 拍点文字数组，可按拍子序号（`beat`）或时间戳（`t`）在命中该拍时直接替换 `Perfect!` 等判定浮字 |
+| `beatTexts` | `BeatText[]` | 否 | 拍点文字数组，可按拍子序号（`beat`）或时间戳（`t`）在命中该拍时于 `Perfect!` 等判定浮字下一行显示自定义文字 |
 
 ### `sections` 单项校验规则
 
@@ -158,15 +158,15 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 
 ## 拍点文字（`beatTexts`）
 
-乐谱可通过 `beatTexts` 为特定拍点配置自定义文字（如歌词、段落提示、`READY / DROP / FINISH` 等）。命中该拍时，会直接替换原有的 `Perfect!` / `EPerfect!` / `Early!` / `AUTO` 判定浮字弹出，颜色未指定时自动沿用本次判定的颜色。
+乐谱可通过 `beatTexts` 为特定拍点配置自定义文字（如逐字歌词、段落提示、`READY / DROP / FINISH` 等）。命中该拍时，原有 `Perfect!` / `EPerfect!` / `Early!` / `AUTO` 判定浮字保持不变，并在其**正下方第二行**同步弹出对应的拍点文字。
 
 | 字段 | 类型 | 必填 | 默认值 | 范围 / 可选值 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| `text` | `string` | 是 | — | 非空字符串 | 命中该拍时弹出的自定义文字 |
+| `text` | `string` | 是 | — | 非空字符串 | 命中该拍时显示在判定浮字下一行的自定义文字 |
 | `beat` | `number` | 二选一 | — | `>= 0` 整数 | 0-based 拍子序号（同时提供 `beat` 与 `t` 时优先使用 `beat`） |
 | `t` | `number` | 二选一 | — | `>= 0`（秒） | 目标时间戳（自动叠加 `offset` 与延迟偏移，吸附到最近的拍点） |
-| `color` | `BeatTextColor` | 否 | 跟随判定色 | `text` / `accent` / `warning` / `success` / `danger` | 可选覆盖文字颜色（自动跟随当前主题变量） |
-| `scale` | `number` | 否 | `1.0` | `0.5 ~ 2.5` | 字号缩放倍率（叠乘在判定浮字基础缩放上） |
+| `color` | `BeatTextColor` | 否 | `"text"` | `text` / `accent` / `warning` / `success` / `danger` | 文字颜色（自动跟随当前主题变量） |
+| `scale` | `number` | 否 | `1.0` | `0.5 ~ 2.5` | 字号缩放倍率 |
 
 ```json
 {
