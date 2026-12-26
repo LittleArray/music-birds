@@ -50,6 +50,14 @@ export interface TrailPoint {
   max: number;
 }
 
+export interface OrbiterTrailPoint {
+  x: number;
+  y: number;
+  life: number;
+  max: number;
+  fire: boolean;
+}
+
 export interface SpeedLine {
   x: number;
   y: number;
@@ -63,6 +71,7 @@ export interface EffectsState {
   rings: ShockwaveRing[];
   texts: FloatingText[];
   trail: TrailPoint[];
+  orbiterTrail: OrbiterTrailPoint[];
   speedLines: SpeedLine[];
   beatPulse: number;
   hitstopTimer: number;
@@ -73,6 +82,7 @@ export interface EffectsState {
   squashVelX: number;
   squashVelY: number;
   trailSpawn: number;
+  orbiterTrailSpawn: number;
   speedLineSpawn: number;
   combo: number;
   maxCombo: number;
@@ -84,6 +94,7 @@ export function createEffectsState(): EffectsState {
     rings: [],
     texts: [],
     trail: [],
+    orbiterTrail: [],
     speedLines: [],
     beatPulse: 0,
     hitstopTimer: 0,
@@ -94,6 +105,7 @@ export function createEffectsState(): EffectsState {
     squashVelX: 0,
     squashVelY: 0,
     trailSpawn: 0,
+    orbiterTrailSpawn: 0,
     speedLineSpawn: 0,
     combo: 0,
     maxCombo: 0,
@@ -105,6 +117,7 @@ export function resetEffects(fx: EffectsState): void {
   fx.rings = [];
   fx.texts = [];
   fx.trail = [];
+  fx.orbiterTrail = [];
   fx.speedLines = [];
   fx.beatPulse = 0;
   fx.hitstopTimer = 0;
@@ -115,6 +128,7 @@ export function resetEffects(fx: EffectsState): void {
   fx.squashVelX = 0;
   fx.squashVelY = 0;
   fx.trailSpawn = 0;
+  fx.orbiterTrailSpawn = 0;
   fx.speedLineSpawn = 0;
   fx.combo = 0;
   fx.maxCombo = 0;
@@ -382,6 +396,7 @@ export function updateEffects(
   birdRot: number,
   isPlaying: boolean,
   reducedMotion: boolean,
+  orbiter?: { x: number; y: number; fire: boolean } | null,
 ): void {
   fx.beatPulse = Math.max(0, fx.beatPulse - dt * 3.6);
   fx.birdFreezeTimer = Math.max(0, fx.birdFreezeTimer - dt);
@@ -453,6 +468,35 @@ export function updateEffects(
     if (tp.life <= 0) fx.trail.splice(i, 1);
   }
 
+  // Dynamic motion trail for the orbiting companion bird (only spawned while moving)
+  if (isPlaying && !reducedMotion && orbiter) {
+    fx.orbiterTrailSpawn -= dt;
+    if (fx.orbiterTrailSpawn <= 0) {
+      fx.orbiterTrailSpawn = 0.012;
+      const last = fx.orbiterTrail[fx.orbiterTrail.length - 1];
+      const moved =
+        !last ||
+        last.fire !== orbiter.fire ||
+        Math.hypot(orbiter.x - last.x, orbiter.y - last.y) > 1.5;
+      if (moved) {
+        fx.orbiterTrail.push({
+          x: orbiter.x,
+          y: orbiter.y,
+          life: 0.2,
+          max: 0.2,
+          fire: orbiter.fire,
+        });
+        if (fx.orbiterTrail.length > 22) fx.orbiterTrail.shift();
+      }
+    }
+  }
+  for (let i = fx.orbiterTrail.length - 1; i >= 0; i--) {
+    const tp = fx.orbiterTrail[i];
+    tp.life -= dt;
+    tp.x -= scrollSpeedPx * dt;
+    if (tp.life <= 0) fx.orbiterTrail.splice(i, 1);
+  }
+
   // Speed lines during high combo / energetic play
   if (isPlaying && !reducedMotion && fx.combo >= 6) {
     fx.speedLineSpawn -= dt;
@@ -500,6 +544,10 @@ export function scaleEffectsOnResize(fx: EffectsState, sx: number, sy: number): 
     tx.y *= sy;
   }
   for (const tp of fx.trail) {
+    tp.x *= sx;
+    tp.y *= sy;
+  }
+  for (const tp of fx.orbiterTrail) {
     tp.x *= sx;
     tp.y *= sy;
   }

@@ -35,7 +35,7 @@ function roundRect(
   g.closePath();
 }
 
-function resolveColor(
+export function resolveColor(
   key: 'accent' | 'warning' | 'success' | 'danger' | 'onAccent' | 'white' | 'fire' | 'ice' | 'text',
   C: ThemeColors,
 ): string {
@@ -49,7 +49,7 @@ function resolveColor(
  * Returns 0 for bright daytime skies and smoothly approaches 1 for dark night/cyber skies,
  * so lanterns, lit windows, and moonlit clouds fade in seamlessly during theme transitions.
  */
-function skyNightFactor(skyColor: string): number {
+export function skyNightFactor(skyColor: string): number {
   let r = 255;
   let g = 255;
   let b = 255;
@@ -77,7 +77,7 @@ function skyNightFactor(skyColor: string): number {
   return Math.max(0, Math.min(1, (0.58 - lum) / 0.42));
 }
 
-interface CameraWorldBounds {
+export interface CameraWorldBounds {
   minX: number;
   maxX: number;
   minY: number;
@@ -90,7 +90,7 @@ interface CameraWorldBounds {
  * safety margin so ground, hills, plains, pipes, and path never clip or expose sky edges
  * at any zoom, aspect ratio, pan, or rotation.
  */
-function getCameraWorldBounds(
+export function getCameraWorldBounds(
   W: number,
   H: number,
   zoom: number,
@@ -135,7 +135,7 @@ function getCameraWorldBounds(
   };
 }
 
-interface StarDef {
+export interface StarDef {
   h1: number;
   h2: number;
   h3: number;
@@ -147,12 +147,12 @@ interface StarDef {
   colorIdx: 0 | 1 | 2;
 }
 
-const STAR_FIELD: readonly StarDef[] = Array.from({ length: 95 }, (_, i) => {
+export const STAR_FIELD: readonly StarDef[] = Array.from({ length: 220 }, (_, i) => {
   const h1 = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
   const h2 = Math.abs(Math.sin(i * 269.5 + 183.3) * 19341.123) % 1;
   const h3 = Math.abs(Math.sin(i * 419.2 + 97.1) * 28411.719) % 1;
-  const isBright = i % 5 === 0;
-  const colorIdx: 0 | 1 | 2 = i % 9 === 0 ? 1 : i % 7 === 0 ? 2 : 0;
+  const isBright = i % 4 === 0;
+  const colorIdx: 0 | 1 | 2 = i % 7 === 0 ? 1 : i % 5 === 0 ? 2 : 0;
   return {
     h1,
     h2,
@@ -161,7 +161,7 @@ const STAR_FIELD: readonly StarDef[] = Array.from({ length: 95 }, (_, i) => {
     twinkleSpeed: 1.6 + h3 * 3.4,
     phase: i * 2.37,
     isBright,
-    baseR: isBright ? 1.5 + h3 * 1.15 : 0.75 + h3 * 0.95,
+    baseR: isBright ? 1.85 + h3 * 1.45 : 0.95 + h3 * 1.05,
     colorIdx,
   };
 });
@@ -217,13 +217,18 @@ function drawNightStars(
     const y = topY + st.h2 * spanY;
 
     // Fade stars gently near the horizon
-    const horizonFade = Math.max(0, Math.min(1, (H * 0.8 - y) / (H * 0.28)));
+    const horizonFade = Math.max(0, Math.min(1, (H * 0.86 - y) / (H * 0.26)));
     if (horizonFade <= 0.02) continue;
 
-    const twinkle = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(S.time * st.twinkleSpeed + st.phase));
-    const r = st.baseR * (1 + pulse * (st.isBright ? 0.25 : 0.08));
+    const twinkle = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(S.time * st.twinkleSpeed + st.phase));
+    const r = st.baseR * (1 + pulse * (st.isBright ? 0.32 : 0.12));
     const color = palette[st.colorIdx];
-    const alpha = night * horizonFade * twinkle * (st.isBright ? 0.92 : 0.68);
+    const alpha = Math.min(1, night * horizonFade * twinkle * (st.isBright ? 1.0 : 0.85));
+
+    // Soft halo behind bright stars
+    if (st.isBright) {
+      drawRadialGlow(g, x, y, r * (3.6 + pulse * 1.6), color, alpha * 0.48);
+    }
 
     g.globalAlpha = alpha;
     g.fillStyle = color;
@@ -233,10 +238,10 @@ function drawNightStars(
 
     // 4-point sparkle glint on bright stars
     if (st.isBright) {
-      const arm = r * (2.6 + pulse * 1.4);
-      g.globalAlpha = alpha * 0.48;
+      const arm = r * (3.2 + pulse * 1.8);
+      g.globalAlpha = alpha * 0.72;
       g.strokeStyle = color;
-      g.lineWidth = Math.max(0.8, r * 0.42);
+      g.lineWidth = Math.max(0.9, r * 0.44);
       g.beginPath();
       g.moveTo(x - arm, y);
       g.lineTo(x + arm, y);
@@ -247,7 +252,7 @@ function drawNightStars(
   }
 
   // Subtle occasional shooting star gliding across the night sky
-  const cycle = 7.2;
+  const cycle = 5.2;
   const phase = (S.time + 2.1) % cycle;
   if (phase < 0.85) {
     const idx = Math.floor((S.time + 2.1) / cycle);
@@ -258,7 +263,7 @@ function drawNightStars(
     const travelY = H * 0.14;
     const headX = sx0 + travelX * u;
     const headY = sy0 + travelY * u;
-    const tailLen = 0.22;
+    const tailLen = 0.24;
     const tailU = Math.max(0, u - tailLen);
     const tailX = sx0 + travelX * tailU;
     const tailY = sy0 + travelY * tailU;
@@ -267,18 +272,19 @@ function drawNightStars(
     const grad = g.createLinearGradient(headX, headY, tailX, tailY);
     grad.addColorStop(0, C.text);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.globalAlpha = night * fade * 0.72;
+    g.globalAlpha = night * fade * 0.82;
     g.strokeStyle = grad;
-    g.lineWidth = 1.6;
+    g.lineWidth = 2.0;
     g.beginPath();
     g.moveTo(headX, headY);
     g.lineTo(tailX, tailY);
     g.stroke();
 
-    g.globalAlpha = night * fade * 0.9;
+    drawRadialGlow(g, headX, headY, 8, C.text, night * fade * 0.55);
+    g.globalAlpha = night * fade;
     g.fillStyle = C.text;
     g.beginPath();
-    g.arc(headX, headY, 1.8, 0, Math.PI * 2);
+    g.arc(headX, headY, 2.2, 0, Math.PI * 2);
     g.fill();
   }
 
@@ -417,6 +423,286 @@ function drawHills(
     g.fill();
     g.restore();
   }
+}
+
+/**
+ * Nighttime Easter-egg couple stargazing on the foreground meadow (4 distinct poses).
+ */
+function drawNightStargazers(
+  g: CanvasRenderingContext2D,
+  x: number,
+  baseY: number,
+  H: number,
+  S: SimulationState,
+  C: ThemeColors,
+  alpha: number,
+  variant: number,
+  seed: number,
+): void {
+  const pH = H * 0.038;
+  const headR = pH * 0.21;
+  const limbW = Math.max(1.5, pH * 0.13);
+  const bodyW = Math.max(2.2, pH * 0.24);
+  const bob = Math.sin(S.time * 1.9 + seed * 3.1) * pH * 0.035;
+  const flicker = 0.86 + Math.sin(S.time * 4.7 + seed * 5.3) * 0.14;
+
+  const drawLantern = (lx: number): void => {
+    const ly = baseY - pH * 0.12;
+    drawRadialGlow(g, lx, ly, pH * 1.45, C.warning, alpha * 0.42 * flicker);
+    g.globalAlpha = alpha * 0.95;
+    g.fillStyle = C.warning;
+    g.fillRect(lx - pH * 0.08, ly - pH * 0.11, pH * 0.16, pH * 0.22);
+    g.globalAlpha = alpha * 0.7;
+    g.fillStyle = C.text;
+    g.beginPath();
+    g.arc(lx, ly - pH * 0.12, pH * 0.05, 0, Math.PI * 2);
+    g.fill();
+  };
+
+  g.save();
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+
+  if (variant === 0) {
+    drawLantern(x - pH * 0.95);
+    g.globalAlpha = alpha * 0.5;
+    g.fillStyle = C.accent;
+    roundRect(g, x - pH * 0.72, baseY - pH * 0.09, pH * 1.5, pH * 0.11, pH * 0.05);
+    g.fill();
+
+    const p1x = x - pH * 0.34;
+    const p1HipY = baseY - pH * 0.1;
+    const p1ShX = p1x - pH * 0.12;
+    const p1ShY = p1HipY - pH * 0.46 + bob * 0.5;
+    g.globalAlpha = alpha * 0.92;
+    g.strokeStyle = C.text;
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(p1x, p1HipY);
+    g.lineTo(p1x + pH * 0.3, baseY - pH * 0.04);
+    g.moveTo(p1ShX, p1ShY);
+    g.lineTo(p1x - pH * 0.26, baseY - pH * 0.06);
+    g.stroke();
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(p1x, p1HipY);
+    g.lineTo(p1ShX, p1ShY);
+    g.stroke();
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(p1ShX - pH * 0.04, p1ShY - headR * 1.15, headR, 0, Math.PI * 2);
+    g.fill();
+
+    const p2x = x + pH * 0.28;
+    const p2HipY = baseY - pH * 0.1;
+    const p2ShX = p2x + pH * 0.04;
+    const p2ShY = p2HipY - pH * 0.48 - bob * 0.4;
+    const armSway = Math.sin(S.time * 2.2 + seed) * pH * 0.06;
+    g.globalAlpha = alpha * 0.92;
+    g.strokeStyle = C.text;
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(p2x, p2HipY);
+    g.lineTo(p2x + pH * 0.32, baseY - pH * 0.04);
+    g.moveTo(p2ShX, p2ShY);
+    g.lineTo(p2ShX + pH * 0.44, p2ShY - pH * 0.48 + armSway);
+    g.stroke();
+    g.strokeStyle = C.accent;
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(p2x, p2HipY);
+    g.lineTo(p2ShX, p2ShY);
+    g.stroke();
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(p2ShX + pH * 0.05, p2ShY - headR * 1.15, headR, 0, Math.PI * 2);
+    g.fill();
+  } else if (variant === 1) {
+    const scopeX = x + pH * 0.32;
+    const scopeY = baseY - pH * 0.62;
+    drawLantern(x + pH * 0.92);
+
+    g.globalAlpha = alpha * 0.8;
+    g.strokeStyle = C.text;
+    g.lineWidth = Math.max(1.1, limbW * 0.7);
+    g.beginPath();
+    g.moveTo(scopeX, scopeY);
+    g.lineTo(scopeX - pH * 0.26, baseY);
+    g.moveTo(scopeX, scopeY);
+    g.lineTo(scopeX + pH * 0.26, baseY);
+    g.moveTo(scopeX, scopeY);
+    g.lineTo(scopeX, baseY - pH * 0.04);
+    g.stroke();
+
+    g.globalAlpha = alpha * 0.95;
+    g.strokeStyle = C.accent;
+    g.lineWidth = Math.max(2.2, bodyW * 0.9);
+    g.beginPath();
+    g.moveTo(scopeX - pH * 0.24, scopeY + pH * 0.14);
+    g.lineTo(scopeX + pH * 0.34, scopeY - pH * 0.22);
+    g.stroke();
+    drawRadialGlow(g, scopeX + pH * 0.36, scopeY - pH * 0.24, pH * 0.35, C.accent, alpha * 0.45);
+
+    const p1x = scopeX - pH * 0.44;
+    const p1HipY = baseY - pH * 0.42;
+    const p1ShX = p1x + pH * 0.14;
+    const p1ShY = baseY - pH * 0.78 + bob * 0.4;
+    g.globalAlpha = alpha * 0.92;
+    g.strokeStyle = C.text;
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(p1x - pH * 0.1, baseY);
+    g.lineTo(p1x, p1HipY);
+    g.lineTo(p1x + pH * 0.14, baseY);
+    g.moveTo(p1ShX, p1ShY);
+    g.lineTo(scopeX - pH * 0.18, scopeY + pH * 0.1);
+    g.stroke();
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(p1x, p1HipY);
+    g.lineTo(p1ShX, p1ShY);
+    g.stroke();
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(p1ShX + pH * 0.08, p1ShY - headR * 0.95, headR, 0, Math.PI * 2);
+    g.fill();
+
+    const p2x = p1x - pH * 0.48;
+    const p2HipY = baseY - pH * 0.44;
+    const p2ShY = baseY - pH * 0.86 - bob * 0.35;
+    g.globalAlpha = alpha * 0.9;
+    g.strokeStyle = C.text;
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(p2x - pH * 0.08, baseY);
+    g.lineTo(p2x, p2HipY);
+    g.lineTo(p2x + pH * 0.1, baseY);
+    g.stroke();
+    g.strokeStyle = C.accent;
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(p2x, p2HipY);
+    g.lineTo(p2x, p2ShY);
+    g.stroke();
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(p2x + pH * 0.03, p2ShY - headR * 1.15, headR, 0, Math.PI * 2);
+    g.fill();
+  } else if (variant === 2) {
+    drawLantern(x + pH * 0.82);
+    g.globalAlpha = alpha * 0.5;
+    g.fillStyle = C.accent;
+    roundRect(g, x - pH * 0.62, baseY - pH * 0.09, pH * 1.24, pH * 0.11, pH * 0.05);
+    g.fill();
+
+    const p1x = x - pH * 0.18;
+    const p2x = x + pH * 0.18;
+    const hipY = baseY - pH * 0.1;
+    const p1ShY = hipY - pH * 0.5 + bob * 0.35;
+    const p2ShX = p2x - pH * 0.1;
+    const p2ShY = hipY - pH * 0.44 + bob * 0.35;
+
+    g.globalAlpha = alpha * 0.9;
+    g.strokeStyle = C.text;
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(p1x, hipY);
+    g.lineTo(p1x - pH * 0.24, baseY - pH * 0.04);
+    g.moveTo(p2x, hipY);
+    g.lineTo(p2x + pH * 0.28, baseY - pH * 0.04);
+    g.stroke();
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(p1x, hipY);
+    g.lineTo(p1x, p1ShY);
+    g.stroke();
+    g.strokeStyle = C.accent;
+    g.beginPath();
+    g.moveTo(p2x, hipY);
+    g.lineTo(p2ShX, p2ShY);
+    g.stroke();
+
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(p1x + pH * 0.02, p1ShY - headR * 1.1, headR, 0, Math.PI * 2);
+    g.arc(p2ShX - pH * 0.06, p2ShY - headR * 0.95, headR * 0.95, 0, Math.PI * 2);
+    g.fill();
+
+    const floatPhase = (S.time * 0.55 + seed) % 1;
+    const sx = x + Math.sin(floatPhase * Math.PI * 2) * pH * 0.1;
+    const sy = p1ShY - headR * 2.2 - floatPhase * pH * 0.65;
+    const sr = pH * 0.12 * (1 - floatPhase * 0.4);
+    const sa = alpha * Math.sin(floatPhase * Math.PI) * 0.9;
+    if (sa > 0.04) {
+      drawRadialGlow(g, sx, sy, sr * 2.6, C.warning, sa * 0.55);
+      g.globalAlpha = sa;
+      g.fillStyle = C.warning;
+      g.beginPath();
+      g.moveTo(sx, sy - sr);
+      g.lineTo(sx + sr * 0.5, sy);
+      g.lineTo(sx, sy + sr);
+      g.lineTo(sx - sr * 0.5, sy);
+      g.closePath();
+      g.fill();
+    }
+  } else {
+    drawLantern(x - pH * 1.15);
+    g.globalAlpha = alpha * 0.5;
+    g.fillStyle = C.accent;
+    roundRect(g, x - pH * 0.92, baseY - pH * 0.08, pH * 1.9, pH * 0.1, pH * 0.05);
+    g.fill();
+
+    const lHeadX = x - pH * 0.64;
+    const lHeadY = baseY - pH * 0.22 + bob * 0.3;
+    g.globalAlpha = alpha * 0.94;
+    g.strokeStyle = C.text;
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(lHeadX + headR, baseY - pH * 0.16);
+    g.lineTo(x - pH * 0.12, baseY - pH * 0.14);
+    g.stroke();
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(x - pH * 0.12, baseY - pH * 0.14);
+    g.lineTo(x + pH * 0.04, baseY - pH * 0.32);
+    g.lineTo(x + pH * 0.16, baseY - pH * 0.06);
+    g.stroke();
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(lHeadX, lHeadY, headR, 0, Math.PI * 2);
+    g.fill();
+
+    const rHeadX = x + pH * 0.68;
+    const rHeadY = baseY - pH * 0.34 - bob * 0.3;
+    g.globalAlpha = alpha * 0.92;
+    g.strokeStyle = C.accent;
+    g.lineWidth = bodyW;
+    g.beginPath();
+    g.moveTo(x + pH * 0.3, baseY - pH * 0.12);
+    g.lineTo(rHeadX - pH * 0.08, rHeadY + headR * 0.9);
+    g.stroke();
+    g.strokeStyle = C.text;
+    g.lineWidth = limbW;
+    g.beginPath();
+    g.moveTo(x + pH * 0.3, baseY - pH * 0.12);
+    g.lineTo(x + pH * 0.02, baseY - pH * 0.06);
+    g.moveTo(rHeadX - pH * 0.08, rHeadY + headR * 0.9);
+    g.lineTo(rHeadX + pH * 0.12, baseY - pH * 0.06);
+    g.stroke();
+    g.fillStyle = C.text;
+    g.globalAlpha = alpha * 0.96;
+    g.beginPath();
+    g.arc(rHeadX, rHeadY, headR, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  g.restore();
 }
 
 /**
@@ -618,6 +904,12 @@ function drawPlainsScenery(
       g.fillRect(x - houseW * 0.32, baseY - houseH * 0.68, winS, winS);
       g.fillRect(x + houseW * 0.08, baseY - houseH * 0.52, houseW * 0.2, houseH * 0.52);
       g.restore();
+    } else if (night > 0.22 && h >= 0.72 && h < 0.9) {
+      // --- Nighttime Stargazing Couple (4 distinct poses) ---
+      const h3 = Math.abs(Math.sin(idx * 419.2 + 97.1) * 28411.719) % 1;
+      const variant = Math.floor(h3 * 4) % 4;
+      const starVis = Math.min(1, (night - 0.22) / 0.35);
+      drawNightStargazers(g, x, baseY, H, S, C, plainVis * starVis, variant, idx + h3);
     } else if (h < 0.84) {
       // --- Swaying Plains Trees (摇曳树木) ---
       const treeCount = h2 > 0.5 ? 2 : 1;
@@ -1211,17 +1503,22 @@ function drawOrbiter(
   g.arc(bx, by, r * 1.38, 0, Math.PI * 2);
   g.stroke();
 
-  // 3-segment fading orbital trail spanning 0.9 rad behind the companion bird
-  g.strokeStyle = orbColor;
+  // Dynamic world-space motion trail generated as the orbiter moves
+  const oTrail = S.fx.orbiterTrail;
+  const maxJump = r * 3.5;
   g.lineCap = 'round';
-  const trailAlphas = [0.46, 0.28, 0.14];
-  for (let seg = 0; seg < 3; seg++) {
-    const aEnd = angle - seg * 0.3;
-    const aStart = angle - (seg + 1) * 0.3;
-    g.globalAlpha = trailAlphas[seg];
-    g.lineWidth = Math.max(1.5, orbR * (0.85 - seg * 0.22));
+  for (let tIdx = 1; tIdx < oTrail.length; tIdx++) {
+    const prev = oTrail[tIdx - 1];
+    const curr = oTrail[tIdx];
+    if (prev.fire !== curr.fire) continue;
+    if (Math.hypot(curr.x - prev.x, curr.y - prev.y) > maxJump) continue;
+    const ratio = Math.max(0, curr.life / curr.max);
+    g.strokeStyle = curr.fire ? FIRE_COLOR : ICE_COLOR;
+    g.globalAlpha = ratio * 0.5;
+    g.lineWidth = Math.max(1.4, orbR * 0.9 * ratio);
     g.beginPath();
-    g.arc(bx, by, orbitR, aStart, aEnd);
+    g.moveTo(prev.x, prev.y);
+    g.lineTo(curr.x, curr.y);
     g.stroke();
   }
 
@@ -1554,7 +1851,7 @@ function drawPathGuide(
   g.restore();
 }
 
-interface TextSprite {
+export interface TextSprite {
   canvas: HTMLCanvasElement;
   w: number;
   h: number;
@@ -1566,7 +1863,7 @@ const vignetteCache = new WeakMap<
   { key: string; grad: CanvasGradient }
 >();
 
-function quantizeColorKey(color: string): string {
+export function quantizeColorKey(color: string): string {
   if (!color.startsWith('rgb')) return color;
   const m = color.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
   if (!m) return color;
@@ -1576,7 +1873,7 @@ function quantizeColorKey(color: string): string {
   return `rgb(${r},${g},${b})`;
 }
 
-function getFloatingTextSprite(
+export function getFloatingTextSprite(
   text: string,
   fillColor: string,
   strokeColor: string,
