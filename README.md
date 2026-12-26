@@ -7,7 +7,7 @@
 ## 特性
 
 - **PixiJS WebGL 渲染管线（Canvas 2D 自动降级）**：基于 PixiJS v8 WebGL 硬件渲染，相机缩放/旋转/平移由 GPU 矩阵直接驱动，配合预烘焙纹理、零分配 Sprite 对象池与精确视口边界计算（任意视角/横竖屏无白边穿帮）；无 WebGL 环境自动无缝回退至 Canvas 2D。
-- **红蓝伴飞小鸟、动态拖尾与拍点文字**：红/蓝迷你伴飞小鸟环绕主角振翅旋转并在移动时生成真实动态红蓝拖尾，搭配主题色砖块式飞行路径、拍点锁相中心线（折点零抽搐）与已过拍点判定色点；曲谱支持通过 `beatTexts` 在命中指定拍子时直接替换 `Perfect!` 等判定浮字为自定义文字；长前奏曲目自动平飞巡航并以标准抛物线接入第一拍。
+- **红蓝伴飞小鸟、动态拖尾与拍点文字**：红/蓝迷你伴飞小鸟环绕主角振翅旋转并在移动时生成真实动态红蓝拖尾，搭配主题色砖块式飞行路径、拍点锁相中心线（折点零抽搐）与已过拍点判定色点；曲谱支持通过 `beatTexts` 在命中指定拍子时于 `Perfect!` 等判定浮字下一行同步显示自定义文字（如逐字歌词）；长前奏曲目自动平飞巡航并以标准抛物线接入第一拍。
 - **全键盘监听、五档判定与分曲目 10,000 分制**：游玩中除暂停（`Esc` / `P`）与重开（`R`）外，全键盘任意按键或触屏点击均可触发拍点；支持 `Perfect! / EPerfect! / LPerfect! / Early! / Late!` 五档判定、`P / S / A / B / C / D` 评级与固定 **10,000 分** 总分制（达到 `2500` 分解锁黄金小鸟彩蛋），**每首曲目独立记录最高分与通关成绩**。
 - **宽松 / 严格模式与检查点云朵**：宽松模式具备 `95–165 ms` 过早宽容消耗窗与密集段最近拍自动对齐，错拍后也能立刻接回节奏；远离拍点的空挥不破坏飞行轨迹（连续 3 次空挥触发过载失败）。每 32 拍自动生成发光**特殊检查点云朵**，失误后可带 3 秒音频预导续关。
 - **TAS 纠错与 AUTO 自动演示分离**：
@@ -21,7 +21,7 @@
   - [scripts/generate-beatmap.py](scripts/generate-beatmap.py)：高精度定速（恒定/动态网格自动判别）+ 小节强弱拍相位锁定，支持 `--density`、`--demucs`、`--preview-audio`，并默认一键联动生成运镜/主题/音效。
   - [scripts/generate-choreography.py](scripts/generate-choreography.py)：可独立为任意 `.ts` / `.json` 乐谱自动生成镜头演出（`events`）、主题切换（`theme`）与分段点击音效（`hitSounds`）。
   - [scripts/generate-kick-beatmap.py](scripts/generate-kick-beatmap.py)：保留旧版 Demucs 低频底鼓提取脚本（适用于底鼓极清晰的曲目，如内置《空耳 - ナナツカゼ》）。
-  - 项目 Agent Skills（`.agents/skills/`）：内置 `beatmap-generate`（自动制谱与平台自适应 PyTorch 选型）、`beatmap-audit-fix`（全曲拍点审计、半拍/滑移诊断与修复）与 `beatmap-choreography`（运镜与场景切换编排）。
+  - 项目 Agent Skills（`.agents/skills/`）：内置 `beatmap-generate`（自动制谱与平台自适应 PyTorch 选型）、`beatmap-audit-fix`（全曲拍点审计、半拍/滑移诊断与修复）、`beatmap-choreography`（运镜与场景切换编排）与 `beatmap-lyrics`（按需逐字歌词导入，默认不执行，仅在明确要求时触发）。
 
 ## 操作一览
 
