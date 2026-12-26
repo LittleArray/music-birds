@@ -1821,31 +1821,6 @@ function drawPathGuide(
         C,
       );
     }
-
-    // Optional beatmap-defined text anchored to this beat
-    if (beat.text) {
-      const baseFont = Math.max(12, Math.round(H * 0.026));
-      const fillColor = resolveColor(beat.textColor ?? 'text', C);
-      const sprite = getFloatingTextSprite(beat.text, fillColor, C.sky, baseFont);
-      if (sprite) {
-        const isPast = i < S.nextBeat;
-        const isNext = i === S.nextBeat;
-        const isActive = isNext && Math.abs(song - beat.t) <= HIT_WINDOW;
-        const pulse = isActive ? 1.12 + Math.sin(S.time * 24) * 0.04 : isNext ? 1.05 : 1;
-        const scale = (beat.textScale ?? 1) * pulse;
-        const dw = sprite.w * scale;
-        const dh = sprite.h * scale;
-        const pos = beat.textPosition ?? 'above';
-        const offsetY =
-          pos === 'below'
-            ? baseR * (beat.checkpoint ? 4.85 : 3.25)
-            : -baseR * 3.15;
-        g.save();
-        g.globalAlpha = isPast ? 0.55 : isActive ? 1 : isNext ? 0.96 : 0.88;
-        g.drawImage(sprite.canvas, xx - dw * 0.5, yy + offsetY - dh * 0.5, dw, dh);
-        g.restore();
-      }
-    }
   }
 
   g.restore();

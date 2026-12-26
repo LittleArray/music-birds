@@ -39,7 +39,7 @@ export interface FloatingText {
   life: number;
   max: number;
   scale: number;
-  color: 'accent' | 'warning' | 'success' | 'danger';
+  color: 'accent' | 'warning' | 'success' | 'danger' | 'text';
 }
 
 export interface TrailPoint {

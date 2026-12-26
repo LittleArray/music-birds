@@ -44,15 +44,12 @@ export type ThemeId = 'daylight' | 'sunset' | 'midnight' | 'sakura' | 'cyber' | 
 
 export type BeatTextColor = 'accent' | 'warning' | 'success' | 'danger' | 'text';
 
-export type BeatTextPosition = 'above' | 'below';
-
 export interface BeatText {
   beat?: number;
   t?: number;
   text: string;
   color?: BeatTextColor;
   scale?: number;
-  position?: BeatTextPosition;
 }
 
 export type CameraEasing =
@@ -106,7 +103,6 @@ export interface BeatPoint {
   text?: string;
   textColor?: BeatTextColor;
   textScale?: number;
-  textPosition?: BeatTextPosition;
 }
 
 export interface JudgeStats {

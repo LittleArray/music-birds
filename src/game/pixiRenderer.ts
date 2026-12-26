@@ -373,7 +373,6 @@ export async function createPixiRenderer(
     if (textTexCache.size >= 128) {
       for (const [oldKey, oldEntry] of textTexCache) {
         if (usedTextKeysThisFrame.has(oldKey)) continue;
-        beatTextPool.detachTexture(oldEntry.texture);
         floatingTextPool.detachTexture(oldEntry.texture);
         oldEntry.texture.destroy(true);
         textTexCache.delete(oldKey);
@@ -416,7 +415,6 @@ export async function createPixiRenderer(
   const pathGfx = new Graphics();
   const beatRingPool = new SpritePool();
   const pathEmblemGfx = new Graphics();
-  const beatTextPool = new SpritePool();
 
   // Persistent GPU-transformed bird hierarchy
   const birdLayer = new Container();
@@ -449,7 +447,6 @@ export async function createPixiRenderer(
     pathGfx,
     beatRingPool.container,
     pathEmblemGfx,
-    beatTextPool.container,
     floatingTextPool.container,
   );
 
@@ -1606,7 +1603,6 @@ export async function createPixiRenderer(
     W: number,
     H: number,
     S: SimulationState,
-    C: ThemeColors,
     CI: ThemeInts,
     bounds: CameraWorldBounds,
   ): void {
@@ -1708,8 +1704,7 @@ export async function createPixiRenderer(
       }
     }
 
-    // 3. Past beat dots, future beat rings (GPU batched sprites!), checkpoints, and beat texts
-    const baseBeatFont = Math.max(12, Math.round(H * 0.026));
+    // 3. Past beat dots, future beat rings (GPU batched sprites!), and checkpoints
     for (let i = startIdx; i <= endIdx; i++) {
       const beat = lv.beats[i];
       const xx = birdXPx + speedPx * (beat.t - song);
@@ -1758,30 +1753,6 @@ export async function createPixiRenderer(
 
       if (beat.checkpoint) {
         renderCheckpointCloud(xx, yy + baseR * 2.95, baseR, i <= S.lastCheckpoint, S.time, CI);
-      }
-
-      if (beat.text) {
-        const fillCss = resolveColor(beat.textColor ?? 'text', C);
-        const entry = getPixiTextTexture(beat.text, fillCss, C.sky, baseBeatFont);
-        if (entry) {
-          const isPast = i < S.nextBeat;
-          const isNext = i === S.nextBeat;
-          const isActive = isNext && Math.abs(song - beat.t) <= HIT_WINDOW;
-          const pulse = isActive ? 1.12 + Math.sin(S.time * 24) * 0.04 : isNext ? 1.05 : 1;
-          const scale = (beat.textScale ?? 1) * pulse;
-          const pos = beat.textPosition ?? 'above';
-          const offsetY =
-            pos === 'below'
-              ? baseR * (beat.checkpoint ? 4.85 : 3.25)
-              : -baseR * 3.15;
-
-          const sp = beatTextPool.acquire(entry.texture);
-          sp.position.set(xx, yy + offsetY);
-          sp.width = entry.w * scale;
-          sp.height = entry.h * scale;
-          sp.tint = 0xffffff;
-          sp.alpha = isPast ? 0.55 : isActive ? 1 : isNext ? 0.96 : 0.88;
-        }
       }
     }
   }
@@ -1927,7 +1898,6 @@ export async function createPixiRenderer(
       cloudPool.beginFrame();
       plainsGlowPool.beginFrame();
       beatRingPool.beginFrame();
-      beatTextPool.beginFrame();
       floatingTextPool.beginFrame();
       fgCloudPool.beginFrame();
 
@@ -1971,7 +1941,7 @@ export async function createPixiRenderer(
         renderWorldFx(H, S, CI);
         renderBird(W, H, S, CI, cam.chromaPx);
         renderOrbiter(W, H, S, CI);
-        renderPathGuide(W, H, S, C, CI, bounds);
+        renderPathGuide(W, H, S, CI, bounds);
         renderFloatingTexts(H, S, C);
       } else {
         pipesGfx.clear();
@@ -2017,7 +1987,6 @@ export async function createPixiRenderer(
       cloudPool.endFrame();
       plainsGlowPool.endFrame();
       beatRingPool.endFrame();
-      beatTextPool.endFrame();
       floatingTextPool.endFrame();
       fgCloudPool.endFrame();
 

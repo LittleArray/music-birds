@@ -255,7 +255,6 @@ export function buildLevel(
           typeof bt.scale === 'number' && Number.isFinite(bt.scale)
             ? Math.max(0.5, Math.min(2.5, bt.scale))
             : undefined;
-        beats[targetIdx].textPosition = bt.position;
       }
     }
   }
