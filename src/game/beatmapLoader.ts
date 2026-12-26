@@ -18,12 +18,28 @@ import { VALID_THEME_IDS } from './themes';
 import type {
   Beatmap,
   BeatmapSection,
+  BeatText,
+  BeatTextColor,
+  BeatTextPosition,
   CameraEasing,
   CameraEvent,
   HitSoundId,
   HitSoundSection,
   ThemeId,
 } from './types';
+
+const VALID_BEAT_TEXT_COLORS: ReadonlySet<string> = new Set<BeatTextColor>([
+  'accent',
+  'warning',
+  'success',
+  'danger',
+  'text',
+]);
+
+const VALID_BEAT_TEXT_POSITIONS: ReadonlySet<string> = new Set<BeatTextPosition>([
+  'above',
+  'below',
+]);
 
 const VALID_EASINGS: ReadonlySet<string> = new Set<CameraEasing>([
   'linear',
@@ -368,6 +384,74 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
     events.sort((a, b) => a.t - b.t);
   }
 
+  let beatTexts: BeatText[] | undefined;
+  if (obj.beatTexts !== undefined) {
+    if (!Array.isArray(obj.beatTexts)) {
+      return { ok: false, error: '"beatTexts" 必须是拍点文字数组（BeatText[]）' };
+    }
+    beatTexts = [];
+    for (let i = 0; i < obj.beatTexts.length; i++) {
+      const rawBt = obj.beatTexts[i];
+      if (!rawBt || typeof rawBt !== 'object' || Array.isArray(rawBt)) {
+        return { ok: false, error: `beatTexts[${i}] 必须是 JSON 对象` };
+      }
+      const bt = rawBt as Record<string, unknown>;
+      if (typeof bt.text !== 'string' || !bt.text.trim()) {
+        return { ok: false, error: `beatTexts[${i}].text 必须是非空字符串` };
+      }
+      const parsedBt: BeatText = { text: bt.text.trim() };
+      let hasAnchor = false;
+      if (bt.beat !== undefined) {
+        const b = Math.floor(Number(bt.beat));
+        if (!Number.isFinite(b) || b < 0) {
+          return { ok: false, error: `beatTexts[${i}].beat 必须是非负整数` };
+        }
+        parsedBt.beat = b;
+        hasAnchor = true;
+      }
+      if (bt.t !== undefined) {
+        const t = Number(bt.t);
+        if (!Number.isFinite(t) || t < 0) {
+          return { ok: false, error: `beatTexts[${i}].t 必须是非负数字（秒）` };
+        }
+        parsedBt.t = t;
+        hasAnchor = true;
+      }
+      if (!hasAnchor) {
+        return {
+          ok: false,
+          error: `beatTexts[${i}] 必须指定 "beat"（拍子序号）或 "t"（秒）`,
+        };
+      }
+      if (bt.color !== undefined) {
+        if (typeof bt.color !== 'string' || !VALID_BEAT_TEXT_COLORS.has(bt.color)) {
+          return {
+            ok: false,
+            error: `beatTexts[${i}].color 无效，支持：accent / warning / success / danger / text`,
+          };
+        }
+        parsedBt.color = bt.color as BeatTextColor;
+      }
+      if (bt.scale !== undefined) {
+        const sc = Number(bt.scale);
+        if (!Number.isFinite(sc) || sc < 0.5 || sc > 2.5) {
+          return { ok: false, error: `beatTexts[${i}].scale 必须在 0.5 ~ 2.5 之间` };
+        }
+        parsedBt.scale = sc;
+      }
+      if (bt.position !== undefined) {
+        if (typeof bt.position !== 'string' || !VALID_BEAT_TEXT_POSITIONS.has(bt.position)) {
+          return {
+            ok: false,
+            error: `beatTexts[${i}].position 无效，支持：above / below`,
+          };
+        }
+        parsedBt.position = bt.position as BeatTextPosition;
+      }
+      beatTexts.push(parsedBt);
+    }
+  }
+
   if (hasTaps) {
     const rawTaps = obj.taps as unknown[];
     const taps: number[] = [];
@@ -389,6 +473,7 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       hitSounds,
       taps,
       events,
+      beatTexts,
     };
     return { ok: true, beatmap, beatCount: taps.length };
   }
@@ -422,13 +507,14 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
     hitSounds,
     sections,
     events,
+    beatTexts,
   };
   return { ok: true, beatmap, beatCount: countBeatmapTaps(beatmap) };
 }
 
 export function createSampleBeatmapJson(): string {
   const sample: Beatmap = {
-    title: '示例乐谱（含镜头、主题与分段音效）',
+    title: '示例乐谱（含镜头、主题、分段音效与拍点文字）',
     bpm: 120,
     theme: 'daylight',
     hitSound: 'kick',
@@ -439,6 +525,12 @@ export function createSampleBeatmapJson(): string {
     ],
     offset: 0,
     taps: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0],
+    beatTexts: [
+      { beat: 0, text: 'READY', color: 'accent' },
+      { beat: 3, text: '起飞！', color: 'warning', scale: 1.15 },
+      { t: 3.5, text: 'DROP', color: 'danger', scale: 1.3 },
+      { beat: 11, text: 'FINISH', color: 'success', position: 'below' },
+    ],
     events: [
       { t: 0.5, duration: 0.5, zoom: 1.18, rotate: -6, easing: 'backOut' },
       { t: 2.0, duration: 1.0, zoom: 0.82, rotate: 12, theme: 'sunset', easing: 'easeInOut' },

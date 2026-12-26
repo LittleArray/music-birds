@@ -225,6 +225,41 @@ export function buildLevel(
     }
   }
 
+  if (Array.isArray(beatmap.beatTexts) && beatmap.beatTexts.length > 0) {
+    const timeShift = offset + lagShift + leadShift;
+    for (const bt of beatmap.beatTexts) {
+      if (!bt || typeof bt.text !== 'string') continue;
+      const trimmed = bt.text.trim();
+      if (!trimmed) continue;
+
+      let targetIdx = -1;
+      if (typeof bt.beat === 'number' && Number.isFinite(bt.beat)) {
+        const idx = Math.floor(bt.beat);
+        if (idx >= 0 && idx < N) targetIdx = idx;
+      } else if (typeof bt.t === 'number' && Number.isFinite(bt.t)) {
+        const targetT = bt.t + timeShift;
+        let bestDist = Infinity;
+        for (let i = 0; i < N; i++) {
+          const dist = Math.abs(taps[i] - targetT);
+          if (dist < bestDist) {
+            bestDist = dist;
+            targetIdx = i;
+          }
+        }
+      }
+
+      if (targetIdx >= 0 && targetIdx < N) {
+        beats[targetIdx].text = trimmed;
+        beats[targetIdx].textColor = bt.color;
+        beats[targetIdx].textScale =
+          typeof bt.scale === 'number' && Number.isFinite(bt.scale)
+            ? Math.max(0.5, Math.min(2.5, bt.scale))
+            : undefined;
+        beats[targetIdx].textPosition = bt.position;
+      }
+    }
+  }
+
   const checkpoints: number[] = [];
   for (let k = CHECKPOINT_EVERY; k < N - 8; k += CHECKPOINT_EVERY) {
     beats[k].checkpoint = true;

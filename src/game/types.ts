@@ -42,6 +42,19 @@ export interface BeatmapSection {
 
 export type ThemeId = 'daylight' | 'sunset' | 'midnight' | 'sakura' | 'cyber' | 'forest';
 
+export type BeatTextColor = 'accent' | 'warning' | 'success' | 'danger' | 'text';
+
+export type BeatTextPosition = 'above' | 'below';
+
+export interface BeatText {
+  beat?: number;
+  t?: number;
+  text: string;
+  color?: BeatTextColor;
+  scale?: number;
+  position?: BeatTextPosition;
+}
+
 export type CameraEasing =
   | 'linear'
   | 'easeIn'
@@ -76,6 +89,7 @@ export interface Beatmap {
   sections?: BeatmapSection[];
   taps?: number[];
   events?: CameraEvent[];
+  beatTexts?: BeatText[];
 }
 
 export interface PathPoint {
@@ -89,6 +103,10 @@ export interface BeatPoint {
   fire: boolean;
   checkpoint?: boolean;
   sound?: HitSoundId;
+  text?: string;
+  textColor?: BeatTextColor;
+  textScale?: number;
+  textPosition?: BeatTextPosition;
 }
 
 export interface JudgeStats {
