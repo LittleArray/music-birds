@@ -20,7 +20,6 @@ import type {
   BeatmapSection,
   BeatText,
   BeatTextColor,
-  BeatTextPosition,
   CameraEasing,
   CameraEvent,
   HitSoundId,
@@ -34,11 +33,6 @@ const VALID_BEAT_TEXT_COLORS: ReadonlySet<string> = new Set<BeatTextColor>([
   'success',
   'danger',
   'text',
-]);
-
-const VALID_BEAT_TEXT_POSITIONS: ReadonlySet<string> = new Set<BeatTextPosition>([
-  'above',
-  'below',
 ]);
 
 const VALID_EASINGS: ReadonlySet<string> = new Set<CameraEasing>([
@@ -439,15 +433,6 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
         }
         parsedBt.scale = sc;
       }
-      if (bt.position !== undefined) {
-        if (typeof bt.position !== 'string' || !VALID_BEAT_TEXT_POSITIONS.has(bt.position)) {
-          return {
-            ok: false,
-            error: `beatTexts[${i}].position 无效，支持：above / below`,
-          };
-        }
-        parsedBt.position = bt.position as BeatTextPosition;
-      }
       beatTexts.push(parsedBt);
     }
   }
@@ -529,7 +514,7 @@ export function createSampleBeatmapJson(): string {
       { beat: 0, text: 'READY', color: 'accent' },
       { beat: 3, text: '起飞！', color: 'warning', scale: 1.15 },
       { t: 3.5, text: 'DROP', color: 'danger', scale: 1.3 },
-      { beat: 11, text: 'FINISH', color: 'success', position: 'below' },
+      { beat: 11, text: 'FINISH', color: 'success' },
     ],
     events: [
       { t: 0.5, duration: 0.5, zoom: 1.18, rotate: -6, easing: 'backOut' },
