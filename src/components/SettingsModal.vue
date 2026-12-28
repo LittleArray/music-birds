@@ -24,6 +24,7 @@ defineProps<{
   judgeMode: JudgeMode;
   speed: number;
   selectedTheme: 'auto' | ThemeId;
+  sceneFxEnabled: boolean;
   activePresetId: string;
   customBeatmap: Beatmap | null;
   customAudioName: string;
@@ -53,6 +54,7 @@ const emit = defineEmits<{
   setJudgeMode: [mode: JudgeMode];
   setSpeed: [speed: number];
   selectTheme: [themeId: 'auto' | ThemeId];
+  toggleSceneFx: [];
   selectPreset: [presetId: string];
   importBeatmap: [rawText: string, fallbackTitle?: string];
   importAudio: [file: File];
@@ -404,6 +406,21 @@ defineExpose({
                 <i :style="{ background: tp.colors.success }" />
               </span>
               <span>{{ tp.name }}</span>
+            </button>
+          </div>
+          <div class="switch-row" style="margin-top: 10px">
+            <div>
+              <div class="switch-label">场景特效</div>
+              <div class="switch-desc">全屏烟花等谱面演出特效</div>
+            </div>
+            <button
+              type="button"
+              class="pill-toggle"
+              :class="{ on: sceneFxEnabled }"
+              :aria-pressed="sceneFxEnabled"
+              @click="emit('toggleSceneFx')"
+            >
+              {{ sceneFxEnabled ? '开' : '关' }}
             </button>
           </div>
         </section>
