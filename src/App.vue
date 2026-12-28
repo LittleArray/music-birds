@@ -47,6 +47,7 @@ const {
   overlayLockSec,
   settingsOpen,
   selectedTheme,
+  sceneFxEnabled,
   activePresetId,
   customBeatmap,
   customAudioName,
@@ -74,6 +75,7 @@ const {
   openSettings,
   closeSettings,
   selectTheme,
+  toggleSceneFx,
   selectPreset,
   importBeatmapText,
   importAudioFile,
@@ -169,6 +171,7 @@ function handleReplaceTrackBeatmap(
       :judge-mode="judgeMode"
       :speed="speed"
       :selected-theme="selectedTheme"
+      :scene-fx-enabled="sceneFxEnabled"
       :active-preset-id="activePresetId"
       :custom-beatmap="customBeatmap"
       :custom-audio-name="customAudioName"
@@ -189,6 +192,7 @@ function handleReplaceTrackBeatmap(
       @set-judge-mode="setJudgeMode"
       @set-speed="setSpeed"
       @select-theme="selectTheme"
+      @toggle-scene-fx="toggleSceneFx"
       @select-preset="selectPreset"
       @import-beatmap="handleImportBeatmap"
       @import-audio="importAudioFile"

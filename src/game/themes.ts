@@ -103,6 +103,23 @@ export const THEME_PRESETS: ThemePreset[] = [
       danger: '#c94a3c',
     },
   },
+  {
+    id: 'newyear',
+    name: '新春',
+    colors: {
+      sky: '#21090d',
+      bg: '#140407',
+      accent: '#e53935',
+      onAccent: '#fff8e7',
+      text: '#fff3d6',
+      text2: '#d4a68e',
+      border: '#4a1820',
+      success: '#f5c542',
+      warning: '#ff9e3d',
+      danger: '#ff4d6d',
+      festive: 1,
+    },
+  },
 ];
 
 const PRESET_MAP = new Map<ThemeId, ThemeColors>(THEME_PRESETS.map((p) => [p.id, p.colors]));
@@ -165,6 +182,9 @@ function lerpColor(a: string, b: string, k: number): string {
 export function lerpThemeColors(a: ThemeColors, b: ThemeColors, k: number): ThemeColors {
   if (k <= 0.001) return a;
   if (k >= 0.999) return b;
+  const fa = a.festive ?? 0;
+  const fb = b.festive ?? 0;
+  const festive = fa + (fb - fa) * k;
   return {
     sky: lerpColor(a.sky, b.sky, k),
     bg: lerpColor(a.bg, b.bg, k),
@@ -176,6 +196,7 @@ export function lerpThemeColors(a: ThemeColors, b: ThemeColors, k: number): Them
     success: lerpColor(a.success, b.success, k),
     warning: lerpColor(a.warning, b.warning, k),
     danger: lerpColor(a.danger, b.danger, k),
+    ...(festive > 0.001 ? { festive } : {}),
   };
 }
 

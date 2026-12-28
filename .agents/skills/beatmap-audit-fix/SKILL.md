@@ -177,6 +177,34 @@ Acceptance criteria for a repaired file:
 - **Missing audio** (`SLIP(no-audio)`): you cannot know which phase is right.
   Do not blind-repair; ask for the mp3 or regenerate.
 
+## Lessons from Vocal / Guofeng / Studio Tracks (Avoid Common Traps)
+
+1. **Multi-flip dynamic grid on a constant-BPM studio track**: If
+   `diagnose_beatmap.py` reports `>= 3` phase segments (especially alternating
+   `0ms` / `+340ms` half-beat flips or quarter-beat slips) on a studio pop or
+   guofeng track, check whether a **single constant-BPM lattice** fits the audio
+   first rather than patching flips one by one.
+2. **Never chart buried Demucs drum hits that are inaudible in the full mix**:
+   An isolated Demucs drums stem can make masked 8th/16th-note kicks and snares
+   look loud even when vocals and strings bury them in the actual `.mp3` mix.
+   Always prioritize **what the human ear clearly hears in the full mix** (clean
+   1-beat downbeats, clear melody plucks, and vocal phrasing / 卡字) over dense
+   half-beat drum runs that players cannot hear.
+3. **Choosing between `phase` and `phase + period/2` (Downbeat vs Offbeat)**:
+   When drums alternate kick/snare across half-beats, cross-check both candidate
+   phases against (a) intro/outro plucked melody onsets in the full mix, and
+   (b) word-level vocal phrase starts from KRC/TTML lyrics (`frac ≈ 0.00`). Pick
+   the true Bar-1 vocal/melody downbeat phase.
+4. **Always re-import `beatTexts` after modifying `taps[]`**: Never manually
+   remap old `beatTexts[].beat` indices after rebuilding or shifting `taps[]` —
+   any prior phase slip in the old taps will leave lyrics several beats early or
+   late. Re-run `scripts/import-ttml-lyrics.py` directly on the finalized
+   `taps[]` (and strip pre-verse credit lines).
+5. **Re-verify custom `gravity`/`flap` after tap density changes**: If a track
+   uses custom `gravity`/`flap` (e.g. for an upward flight trend), changing tap
+   spacing/density changes the net climb/descent rate (`Δy = flap·Δt + 0.5·g·Δt²`).
+   Re-simulate the trajectory whenever `taps[]` changes.
+
 ## Measurement notes / pitfalls
 
 - Envelope peaks lag the true transient by **15–30 ms** (RMS window). Treat a

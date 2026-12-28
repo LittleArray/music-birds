@@ -40,7 +40,24 @@ export interface BeatmapSection {
   beats: number;
 }
 
-export type ThemeId = 'daylight' | 'sunset' | 'midnight' | 'sakura' | 'cyber' | 'forest';
+export type ThemeId = 'daylight' | 'sunset' | 'midnight' | 'sakura' | 'cyber' | 'forest' | 'newyear';
+
+export type SceneEffectId = 'grandFireworks';
+
+export interface SceneEffectEvent {
+  t: number;
+  duration: number;
+  effect: SceneEffectId;
+  intensity?: number;
+}
+
+export interface ActiveSceneEffect {
+  effect: SceneEffectId;
+  progress: number;
+  elapsed: number;
+  duration: number;
+  strength: number;
+}
 
 export type BeatTextColor = 'accent' | 'warning' | 'success' | 'danger' | 'text';
 
@@ -81,11 +98,16 @@ export interface Beatmap {
   audioUrl?: string;
   theme?: ThemeId;
   offset?: number;
+  /** Optional custom gravity (world heights / s², default 2.2). */
+  gravity?: number;
+  /** Optional custom flap strength (world heights / s, upward magnitude; positive or negative accepted). */
+  flap?: number;
   hitSound?: HitSoundId;
   hitSounds?: HitSoundSection[];
   sections?: BeatmapSection[];
   taps?: number[];
   events?: CameraEvent[];
+  effects?: SceneEffectEvent[];
   beatTexts?: BeatText[];
 }
 
@@ -172,6 +194,7 @@ export interface LevelData {
   beats: BeatPoint[];
   pipes: Pipe[];
   events: CameraEvent[];
+  effects: SceneEffectEvent[];
   checkpoints: number[];
   yStart: number;
   vyStart: number;
@@ -232,6 +255,8 @@ export interface ThemeColors {
   success: string;
   warning: string;
   danger: string;
+  /** 0..1 continuous factor for Chinese New Year festive sky effects (lanterns, fireworks, warm horizon glow). */
+  festive?: number;
 }
 
 export interface OverlayState {
@@ -271,6 +296,7 @@ export interface SimulationState {
   level: LevelData | null;
   camera: CameraState;
   fx: EffectsState;
+  sceneEffects: ActiveSceneEffect[];
   judgeMode: JudgeMode;
   speed: number;
   beatResults: (HitJudgment | null)[];

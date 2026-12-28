@@ -17,7 +17,15 @@ import {
   SPEED_W,
   STEP,
 } from './constants';
-import type { BeatPoint, Beatmap, CameraEvent, LevelData, PathPoint, Pipe } from './types';
+import type {
+  BeatPoint,
+  Beatmap,
+  CameraEvent,
+  LevelData,
+  PathPoint,
+  Pipe,
+  SceneEffectEvent,
+} from './types';
 
 function hasBeatmapData(bm: Beatmap | undefined): bm is Beatmap {
   if (!bm) return false;
@@ -135,6 +143,14 @@ export function buildLevel(
     }))
     .sort((a, b) => a.t - b.t);
 
+  const effects: SceneEffectEvent[] = (beatmap.effects || [])
+    .filter((ef) => Number.isFinite(ef.t) && Number.isFinite(ef.duration) && ef.duration > 0)
+    .map((ef) => ({
+      ...ef,
+      t: Math.max(0, offset + ef.t + lagShift + leadShift),
+    }))
+    .sort((a, b) => a.t - b.t);
+
   const N = taps.length;
   if (!N) return null;
 
@@ -146,11 +162,20 @@ export function buildLevel(
   const sumT = intervals.reduce((a, t) => a + t, 0);
   const ratio = sumT > 1e-9 ? intervals.reduce((a, t) => a + t * t, 0) / sumT : 0.45;
 
-  // 恒定重力 + 恒定单次扇翅力度：每一拍的向上推力完全一致
-  const gravity = BASE_GRAVITY;
+  // 恒定重力 + 恒定单次扇翅力度：支持乐谱自定义 gravity / flap，缺省时沿用引擎默认参数
+  const customGravity =
+    typeof beatmap.gravity === 'number' && Number.isFinite(beatmap.gravity) && beatmap.gravity > 0
+      ? Math.max(0.4, Math.min(8.0, beatmap.gravity))
+      : undefined;
+  const gravity = customGravity ?? BASE_GRAVITY;
   const clampedRatio = Math.max(0.36, Math.min(0.52, ratio));
-  const flap = -0.5 * gravity * clampedRatio;
-  const introLaunchT = Math.max(0, taps[0] - clampedRatio);
+  const customFlap =
+    typeof beatmap.flap === 'number' && Number.isFinite(beatmap.flap) && Math.abs(beatmap.flap) > 0
+      ? -Math.max(0.15, Math.min(3.5, Math.abs(beatmap.flap)))
+      : undefined;
+  const flap = customFlap ?? -0.5 * gravity * clampedRatio;
+  const introSpan = Math.max(0.2, Math.min(1.2, (-2 * flap) / gravity));
+  const introLaunchT = Math.max(0, taps[0] - introSpan);
   const yStart = 0.45;
   const vyStart = introLaunchT > 1e-6 ? 0 : flap;
 
@@ -274,6 +299,7 @@ export function buildLevel(
     path,
     beats,
     events,
+    effects,
     checkpoints,
     pipes: makePipes(path, taps, N),
     yStart,

@@ -165,6 +165,7 @@ export function useFlyingBirds(
       ? (savedTheme as 'auto' | ThemeId)
       : 'auto',
   );
+  const sceneFxEnabled = ref<boolean>(storage.get('sceneFx', '1') !== '0');
   const activePresetId = ref<string>('nanatsukaze');
   const customBeatmap = ref<Beatmap | null>(null);
   const presetBeatmapOverrides = ref<Record<string, Beatmap>>({});
@@ -338,6 +339,7 @@ export function useFlyingBirds(
     level: null,
     camera: createCameraState(),
     fx: createEffectsState(),
+    sceneEffects: [],
     judgeMode: judgeMode.value,
     speed: speed.value,
     beatResults: [],
@@ -500,6 +502,40 @@ export function useFlyingBirds(
         document.documentElement.style.setProperty('--dsh-accent', next.accent);
       }
     }
+  }
+
+  function syncSceneEffects(songTime: number, applyScripted: boolean): void {
+    sim.sceneEffects.length = 0;
+    if (!applyScripted || !sceneFxEnabled.value || reducedMotion || !sim.level?.effects?.length) {
+      return;
+    }
+    for (const ef of sim.level.effects) {
+      if (songTime < ef.t) break;
+      if (songTime > ef.t + ef.duration) continue;
+      const elapsed = songTime - ef.t;
+      const progress = Math.max(0, Math.min(1, elapsed / ef.duration));
+      const fadeIn = Math.min(1, elapsed / Math.min(0.45, ef.duration * 0.25));
+      const fadeOut = Math.min(1, (ef.duration - elapsed) / Math.min(0.85, ef.duration * 0.3));
+      const strength = Math.max(0, Math.min(2, fadeIn * fadeOut * (ef.intensity ?? 1)));
+      if (strength > 0.005) {
+        sim.sceneEffects.push({
+          effect: ef.effect,
+          progress,
+          elapsed,
+          duration: ef.duration,
+          strength,
+        });
+      }
+    }
+  }
+
+  function toggleSceneFx(): void {
+    sceneFxEnabled.value = !sceneFxEnabled.value;
+    storage.set('sceneFx', sceneFxEnabled.value ? '1' : '0');
+    const hasTimeline =
+      sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume' || sim.mode === 'over';
+    syncSceneEffects(sim.song, hasTimeline);
+    draw();
   }
 
   function selectTheme(id: 'auto' | ThemeId): void {
@@ -1766,6 +1802,7 @@ export function useFlyingBirds(
       sim.camera.scriptPanY = 0;
     }
     syncThemeColors(sim.song, hasScriptedTimeline);
+    syncSceneEffects(sim.song, hasScriptedTimeline);
 
     updateCamera(
       sim.camera,
@@ -2241,6 +2278,7 @@ export function useFlyingBirds(
     overlayLockSec,
     settingsOpen,
     selectedTheme,
+    sceneFxEnabled,
     activePresetId,
     customBeatmap,
     customAudioName,
@@ -2268,6 +2306,7 @@ export function useFlyingBirds(
     openSettings,
     closeSettings,
     selectTheme,
+    toggleSceneFx,
     selectPreset,
     importBeatmapText,
     importAudioFile,

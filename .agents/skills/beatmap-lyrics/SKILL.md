@@ -72,8 +72,18 @@ Check the dry-run output carefully:
   always verify when only a bad version exists).
 - **Instrumental Tracks**: If the song is instrumental (or lyrics only say
   `纯音乐，请欣赏`), skip it — do not write empty or placeholder `beatTexts`.
-- **Intro / Credit Lines**: Confirm beat 0–10 do not contain staff credits
-  (`作词/作曲/Guitar/Illustration`) or title banners (`歌名 - 艺人`).
+- **Intro / Credit Lines**: Confirm early beats (sometimes up to beat `20–30`
+  during long intros, not just beat `0–10`) do not contain staff credits
+  (`作词/作曲/和声演唱/企划统筹/Guitar/Illustration`) or title banners
+  (`歌名 - 艺人`); strip any credit entries before the first real sung lyric.
+- **Always Re-run After Changing `taps[]`**: If `taps[]` is repaired, shifted,
+  or regenerated, **never** manually index-remap the old `beatTexts[].beat`
+  values (old phase slips will leave lyrics several beats early or late). Re-run
+  `scripts/import-ttml-lyrics.py` directly on the finalized `taps[]`.
+- **Vocal Downbeat Cross-Check**: On vocal-driven songs where drums have
+  half-beat ambiguity, KRC/TTML phrase-start timestamps are a reliable oracle
+  for the human-felt Bar-1 downbeat phase (`(word.begin - phase) / period`
+  should land near `.00`).
 - **Timing Offset**: If the lyric source uses a slightly different audio master
   (e.g., PV intro vs streaming release), adjust with `--offset <seconds>` (positive
   shifts lyrics later; negative shifts earlier) and optionally `--lead <seconds>`
