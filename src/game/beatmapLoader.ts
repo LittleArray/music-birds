@@ -13,6 +13,7 @@ import { SEASIDE_STEPS_BEATMAP } from './beatmaps/seaside-steps';
 import { SHANA_BEATMAP } from './beatmaps/shana';
 import { YIMENG_QIANXIAO_BEATMAP } from './beatmaps/yimeng-qianxiao';
 import { ZIZAI_FREE_BEATMAP } from './beatmaps/zizai-free';
+import { XIAO_TUAN_YUAN_BEATMAP } from './beatmaps/xiao-tuan-yuan';
 import { DEFAULT_BEATMAP, VALID_HIT_SOUND_IDS } from './constants';
 import { VALID_THEME_IDS } from './themes';
 import type {
@@ -24,8 +25,12 @@ import type {
   CameraEvent,
   HitSoundId,
   HitSoundSection,
+  SceneEffectEvent,
+  SceneEffectId,
   ThemeId,
 } from './types';
+
+const VALID_SCENE_EFFECTS: ReadonlySet<string> = new Set<SceneEffectId>(['grandFireworks']);
 
 const VALID_BEAT_TEXT_COLORS: ReadonlySet<string> = new Set<BeatTextColor>([
   'accent',
@@ -142,6 +147,11 @@ export const PRESET_BEATMAPS: PresetBeatmapEntry[] = [
     beatmap: NEMURENAI_YORU_BEATMAP,
   },
   {
+    id: 'xiao-tuan-yuan',
+    label: '小团圆 - 兰音Reine / 徐梦圆',
+    beatmap: XIAO_TUAN_YUAN_BEATMAP,
+  },
+  {
     id: 'default',
     label: '内置练习谱',
     beatmap: {
@@ -188,12 +198,30 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
   const audioUrl =
     typeof obj.audioUrl === 'string' && obj.audioUrl.trim() ? obj.audioUrl.trim() : undefined;
 
+  let gravity: number | undefined;
+  if (obj.gravity !== undefined) {
+    const g = Number(obj.gravity);
+    if (!Number.isFinite(g) || g < 0.4 || g > 8.0) {
+      return { ok: false, error: 'gravity 必须在 0.4 ~ 8.0 之间' };
+    }
+    gravity = g;
+  }
+
+  let flap: number | undefined;
+  if (obj.flap !== undefined) {
+    const f = Number(obj.flap);
+    if (!Number.isFinite(f) || Math.abs(f) < 0.15 || Math.abs(f) > 3.5) {
+      return { ok: false, error: 'flap 绝对值必须在 0.15 ~ 3.5 之间' };
+    }
+    flap = f;
+  }
+
   let theme: ThemeId | undefined;
   if (obj.theme !== undefined) {
     if (typeof obj.theme !== 'string' || !VALID_THEME_IDS.has(obj.theme)) {
       return {
         ok: false,
-        error: `theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest`,
+        error: `theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest / newyear`,
       };
     }
     theme = obj.theme as ThemeId;
@@ -367,7 +395,7 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
         if (typeof ev.theme !== 'string' || !VALID_THEME_IDS.has(ev.theme)) {
           return {
             ok: false,
-            error: `events[${i}].theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest`,
+            error: `events[${i}].theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest / newyear`,
           };
         }
         parsedEv.theme = ev.theme as ThemeId;
@@ -376,6 +404,49 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       events.push(parsedEv);
     }
     events.sort((a, b) => a.t - b.t);
+  }
+
+  let effects: SceneEffectEvent[] | undefined;
+  if (obj.effects !== undefined) {
+    if (!Array.isArray(obj.effects)) {
+      return { ok: false, error: '"effects" 必须是场景特效数组（SceneEffectEvent[]）' };
+    }
+    effects = [];
+    for (let i = 0; i < obj.effects.length; i++) {
+      const rawEf = obj.effects[i];
+      if (!rawEf || typeof rawEf !== 'object' || Array.isArray(rawEf)) {
+        return { ok: false, error: `effects[${i}] 必须是 JSON 对象` };
+      }
+      const ef = rawEf as Record<string, unknown>;
+      const t = Number(ef.t);
+      const duration = Number(ef.duration);
+      if (!Number.isFinite(t) || t < 0) {
+        return { ok: false, error: `effects[${i}].t 必须是非负数字（秒）` };
+      }
+      if (!Number.isFinite(duration) || duration <= 0) {
+        return { ok: false, error: `effects[${i}].duration 必须是正数（秒）` };
+      }
+      if (typeof ef.effect !== 'string' || !VALID_SCENE_EFFECTS.has(ef.effect)) {
+        return {
+          ok: false,
+          error: `effects[${i}].effect 无效，支持：grandFireworks`,
+        };
+      }
+      const parsedEf: SceneEffectEvent = {
+        t,
+        duration,
+        effect: ef.effect as SceneEffectId,
+      };
+      if (ef.intensity !== undefined) {
+        const intensity = Number(ef.intensity);
+        if (!Number.isFinite(intensity) || intensity < 0.1 || intensity > 2.0) {
+          return { ok: false, error: `effects[${i}].intensity 必须在 0.1 ~ 2.0 之间` };
+        }
+        parsedEf.intensity = intensity;
+      }
+      effects.push(parsedEf);
+    }
+    effects.sort((a, b) => a.t - b.t);
   }
 
   let beatTexts: BeatText[] | undefined;
@@ -454,10 +525,13 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
       offset,
       audioUrl,
       theme,
+      gravity,
+      flap,
       hitSound,
       hitSounds,
       taps,
       events,
+      effects,
       beatTexts,
     };
     return { ok: true, beatmap, beatCount: taps.length };
@@ -488,10 +562,13 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
     offset,
     audioUrl,
     theme,
+    gravity,
+    flap,
     hitSound,
     hitSounds,
     sections,
     events,
+    effects,
     beatTexts,
   };
   return { ok: true, beatmap, beatCount: countBeatmapTaps(beatmap) };

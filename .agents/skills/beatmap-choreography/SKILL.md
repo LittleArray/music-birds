@@ -28,8 +28,9 @@ ask concise, targeted questions (use `ask_question` or plain text) to lock down:
    - Convert `m:ss` to seconds (`m * 60 + ss`) and **snap to the nearest real
      tap** in `taps[]` so cuts and punches land dead-on the beat.
 2. **Desired effect / scene action** (for that time range):
-   - **Scene / theme change**: which of the 6 themes (`daylight` 晴空 / `sunset`
-     落日 / `midnight` 午夜星空 / `sakura` 樱雪 / `cyber` 赛博 / `forest` 森屿),
+   - **Scene / theme change**: which of the 7 themes (`daylight` 晴空 / `sunset`
+     落日 / `midnight` 午夜星空 / `sakura` 樱雪 / `cyber` 赛博 / `forest` 森屿 /
+     `newyear` 新春),
      and **hard cut** (`duration: 0`) vs **smooth fade** (`duration: 0.8~2.2s`)?
    - **Camera motion**: zoom in (focus), zoom out (wide breathing), subtle tilt,
      360° barrel roll, pan, or return to neutral?
@@ -70,7 +71,7 @@ backward a full 360°!
 | `panX` / `panY` | `-0.5 ~ 0.5` | `-0.12 ~ +0.12` | Larger pan pushes the bird or next beat near screen edge |
 | `shake` | `0 ~ 1` | `0.20 ~ 0.48` on drops | Avoid stacking shake on consecutive beats |
 | `chroma` | `0 ~ 1` | `0.30 ~ 0.65` | Pairs well with drops & barrel rolls |
-| `flash` | `0 ~ 1` | `0.22 ~ 0.42` | In dark themes (`midnight`/`cyber`), prefer `accent` or `warning` over bright `white` |
+| `flash` | `0 ~ 1` | `0.22 ~ 0.42` | In dark themes (`midnight`/`cyber`/`newyear`), prefer `accent` or `warning` over bright `white` |
 
 ### D. Easing Pairing Guide
 - **`backOut`** (`0.35 ~ 0.55s`): snappy Drop zoom-in / tilt punch with slight overshoot.
@@ -80,9 +81,11 @@ backward a full 360°!
 - **`elastic`**: use sparingly on a single subtle zoom/tilt accent (never on `theme`).
 
 ### E. Scene Atmosphere & Day-to-Night Tricks
-- Switching into `midnight` or `cyber` automatically fades in **twinkling sky
-  stars, shooting stars, lit cottage windows, windmill lanterns, and meadow
-  fireflies** (driven smoothly by `skyNightFactor(C.sky)`).
+- Switching into `midnight`, `cyber`, or `newyear` automatically fades in
+  **twinkling sky stars, shooting stars, lit cottage windows, windmill lanterns,
+  and meadow fireflies** (driven smoothly by `skyNightFactor(C.sky)`). `newyear`
+  additionally fades in **floating Kongming sky lanterns, staggered Chinese New
+  Year fireworks, and a warm crimson-gold horizon glow** (`C.festive`).
 - A **dusk-to-night transition** (`sunset` -> `midnight` with `duration: 1.4 ~ 2.2`,
   `easing: "easeInOut"`) creates a natural sunset-to-starlight fade.
 - A **bridge breather** (`zoom: 0.78 ~ 0.85`, `theme: "sakura"` or `"forest"`,
@@ -90,6 +93,19 @@ backward a full 360°!
 - **Hit-sound lead**: set `hitSounds[].from` `0.04 ~ 0.05s` **before** the
   section's first tap so the opening beat of the new section never misses the
   sound switch.
+- **Scene effects (`effects`)**: beatmaps can schedule duration-based scene
+  effects independently of camera `events`, e.g.
+  `{ t: 174.0, duration: 48.0, effect: "grandFireworks" }` (full-screen grand
+  fireworks + boosted background small fireworks, gated by the Settings
+  「场景特效」 toggle; durations `> 6.5s` automatically loop with deterministic
+  position & palette variation so finale effects can span all the way to the
+  song end).
+- **Custom flight physics (`gravity` / `flap`)**: beatmaps can optionally set
+  `gravity` (`0.4 ~ 8.0`, default `2.2`) and `flap` (`0.15 ~ 3.5` upward
+  strength) to control whether the flight trajectory climbs upward, stays level,
+  or descends. Rule of thumb: per-beat equilibrium is `|flap| = 0.5 * gravity * Δt`
+  (`|flap|` above equilibrium climbs upward; below descends). Always re-simulate
+  `y(t)` if `taps[]` density changes so slow intros don't dip unexpectedly.
 
 ## Step 3. Diagnosing Unreasonable Effects (Checklist)
 

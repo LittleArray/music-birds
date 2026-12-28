@@ -38,6 +38,11 @@ Choose dependencies based on whether `--demucs` (drum-stem separation) is needed
   (a few seconds per track) and sufficient for most tracks with clear rhythm.
 - **Demucs drum separation (`--demucs`)**: best for dense mixes where vocals or
   guitars mask percussion. Requires `torch` + `torchaudio` + `demucs`.
+  > **Audibility guardrail**: Do **not** blindly emit dense half-beat taps for
+  > every hit visible in an isolated Demucs drums stem. If rapid kicks/snares
+  > are masked by vocals/strings in the full mix and hard for human ears to
+  > hear, prefer a clean constant-BPM 1-beat lattice aligned with the audible
+  > melody / vocal phrasing (卡字) instead.
 
 ### Mandatory PyTorch Selection Policy (when installing for `--demucs`)
 
