@@ -56,6 +56,18 @@ export function pathYAt(path: PathPoint[] | null | undefined, t: number): number
   return a.y + (b.y - a.y) * u;
 }
 
+/** Binary search lower-bound: returns first pipe index with `pipes[i].t >= minT`. */
+export function findFirstPipeIndex(pipes: readonly Pipe[], minT: number): number {
+  let lo = 0;
+  let hi = pipes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (pipes[mid].t < minT) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /**
  * 关卡生成器：使用恒定重力 + 恒定扇翅力度在世界纵坐标中模拟整曲轨迹，
  * 管道直接围绕世界轨迹生成，配合垂直跟随镜头，既保证每次起跳手感完全一致，

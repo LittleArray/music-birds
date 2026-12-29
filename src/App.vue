@@ -51,6 +51,7 @@ const {
   selectedTheme,
   sceneFxEnabled,
   smartLoudness,
+  driftCompensation,
   activePresetId,
   customBeatmap,
   customAudioName,
@@ -83,6 +84,7 @@ const {
   selectTheme,
   toggleSceneFx,
   toggleSmartLoudness,
+  toggleDriftCompensation,
   selectPreset,
   importBeatmapText,
   importAudioFile,
@@ -182,6 +184,7 @@ function handleReplaceTrackBeatmap(
       :selected-theme="selectedTheme"
       :scene-fx-enabled="sceneFxEnabled"
       :smart-loudness="smartLoudness"
+      :drift-compensation="driftCompensation"
       :active-preset-id="activePresetId"
       :custom-beatmap="customBeatmap"
       :custom-audio-name="customAudioName"
@@ -207,6 +210,7 @@ function handleReplaceTrackBeatmap(
       @select-theme="selectTheme"
       @toggle-scene-fx="toggleSceneFx"
       @toggle-smart-loudness="toggleSmartLoudness"
+      @toggle-drift-compensation="toggleDriftCompensation"
       @select-preset="selectPreset"
       @import-beatmap="handleImportBeatmap"
       @import-audio="importAudioFile"

@@ -440,19 +440,27 @@ export function updateEffects(
     p.rot += p.vrot * dt;
   }
 
-  // Update shockwave rings
-  for (let i = fx.rings.length - 1; i >= 0; i--) {
-    fx.rings[i].life -= dt;
-    if (fx.rings[i].life <= 0) fx.rings.splice(i, 1);
+  // Update shockwave rings (O(1) swap-and-pop for unordered rings)
+  const rings = fx.rings;
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].life -= dt;
+    if (rings[i].life <= 0) {
+      const last = rings.length - 1;
+      if (i !== last) rings[i] = rings[last];
+      rings.pop();
+    }
   }
 
   // Update floating judgment texts
-  for (let i = fx.texts.length - 1; i >= 0; i--) {
-    const tx = fx.texts[i];
-    tx.life -= dt;
-    tx.y += tx.vy * dt;
-    tx.vy *= Math.exp(-3.5 * dt);
-    if (tx.life <= 0) fx.texts.splice(i, 1);
+  if (fx.texts.length) {
+    const textDrag = Math.exp(-3.5 * dt);
+    for (let i = fx.texts.length - 1; i >= 0; i--) {
+      const tx = fx.texts[i];
+      tx.life -= dt;
+      tx.y += tx.vy * dt;
+      tx.vy *= textDrag;
+      if (tx.life <= 0) fx.texts.splice(i, 1);
+    }
   }
 
   // Bird motion trail (afterimage / ribbon)
