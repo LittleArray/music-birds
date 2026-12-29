@@ -47,6 +47,8 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 | `title` | `string` | 否 | 曲目名称，显示在开始面板与设置页中（未填时默认使用文件名） |
 | `bpm` | `number` | 否 | 参考 BPM（仅用于界面展示，不影响 `taps` 实际拍点时间） |
 | `offset` | `number` | 否 | 全局时间偏移（单位：**秒**，默认 `0`），会加到所有拍点时间戳上 |
+| `gravity` | `number` | 否 | 自定义重力加速度（单位：画布高度 / s²，默认 `2.2`），适合低 BPM 或特殊抛物线手感 |
+| `flap` | `number` | 否 | 自定义单次扇翅初速度（单位：画布高度 / s，向上速率，正负值均可） |
 | `audioUrl` | `string` | 否 | 可选音频路径/URL；本地导入音频时会优先使用用户在设置页选择的音频文件 |
 | `theme` | `ThemeId` | 否 | 曲目初始主题色（默认 `daylight`），可选值见下方主题表 |
 | `hitSound` | `HitSoundId` | 否 | 曲目默认点击音效（默认 `kick`），可选 `kick / clap / snare / woodblock / hat / bell` |
@@ -54,6 +56,7 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 | `taps` | `number[]` | 二选一 | 拍点时间戳数组（单位：**秒**，必须为非负数字，导入时会自动升序排序） |
 | `sections` | `Section[]` | 二选一 | BPM 分段数组，每项为 `{ "bpm": number, "beats": number }` |
 | `events` | `CameraEvent[]` | 否 | 镜头演出事件数组，可在指定时刻触发大范围缩放、旋转（含 360° 桶滚）、平移、震屏、色散与闪屏 |
+| `effects` | `SceneEffectEvent[]` | 否 | 全屏场景演出特效数组（如 `grandFireworks` 烟花演出），受设置页「场景特效」开关控制 |
 | `beatTexts` | `BeatText[]` | 否 | 拍点文字数组，可按拍子序号（`beat`）或时间戳（`t`）在命中该拍时于 `Perfect!` 等判定浮字下一行显示自定义文字 |
 
 ### `sections` 单项校验规则
@@ -82,7 +85,7 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 | `chroma` | `number` | `0` | `0 ~ 1` | 一次性 RGB 色散冲击强度 |
 | `flash` | `number` | `0` | `0 ~ 1` | 一次性闪屏强度 |
 | `flashColor` | `string` | `"white"` | `white` / `accent` / `warning` / `danger` | 闪屏颜色（自动跟随主题变量） |
-| `theme` | `ThemeId` | 保持当前 | `daylight` / `sunset` / `midnight` / `sakura` / `cyber` / `forest` | 切换配色主题：**`duration: 0` 为硬切，`duration > 0` 为平滑渐变**（画布、HUD 与按钮同步变色） |
+| `theme` | `ThemeId` | 保持当前 | `daylight` / `sunset` / `midnight` / `sakura` / `cyber` / `forest` / `newyear` | 切换配色主题：**`duration: 0` 为硬切，`duration > 0` 为平滑渐变**（画布、HUD 与按钮同步变色） |
 
 ### 内置主题色（`ThemeId`）
 
@@ -90,10 +93,22 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 | --- | --- | --- |
 | `daylight` | 晴空 | 明亮白底 + 晴空蓝 + 翠绿管道（默认） |
 | `sunset` | 落日 | 暖杏黄昏 + 落日珊瑚橙 + 青绿管道 |
-| `midnight` | 午夜 | 深蓝夜空 + 霓虹天青 + 荧光薄荷管道 |
+| `midnight` | 午夜 | 深蓝夜空 + 霓虹天青 + 荧光薄荷管道（带星空与观星彩蛋） |
 | `sakura` | 樱雪 | 柔粉樱霜 + 绯樱洋红 + 抹茶绿管道 |
-| `cyber` | 赛博 | 暗紫黑底 + 脉冲洋红 + 电光青管道 |
+| `cyber` | 赛博 | 暗紫黑底 + 脉冲洋红 + 电光青管道（带星空与观星彩蛋） |
 | `forest` | 森屿 | 晨雾浅绿 + 森林深翠 + 松青管道 |
+| `newyear` | 新春 | 暖红庆典夜空 + 朱砂金红 + 灯笼/烟花氛围 |
+
+### 场景演出特效（`effects`）
+
+除镜头运动外，乐谱还可通过 `effects` 触发全屏场景演出特效（受 **设置 → 玩法 → 场景特效** 开关控制）：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `t` | `number` | 是 | 特效起始时间（秒，自动叠加 `offset` 与延迟偏移） |
+| `duration` | `number` | 是 | 持续时长（秒） |
+| `effect` | `"grandFireworks"` | 是 | 特效类型（当前内置全屏节日烟花 `grandFireworks`） |
+| `intensity` | `number` | 否 | 强度倍率（默认 `1.0`） |
 
 > **小技巧**：如果希望在同一个时刻「**硬切主题** + **平滑推进镜头**」，可在同一 `t` 写两条事件：一条 `{ "t": 19.76, "duration": 0, "theme": "midnight" }`，另一条 `{ "t": 19.76, "duration": 0.45, "zoom": 1.24 }`。
 
@@ -187,7 +202,7 @@ Music Birds 支持使用标准 **JSON** 文件描述乐谱，可在游戏右上�
 2. **避免过长无拍空白**：小鸟依靠拍点扇翅维持高度，若歌曲存在较长的无鼓前奏或间奏（> 1.5s），建议按歌曲 BPM 补入二分音符（每 2 拍 1 次）过渡拍点，保证轨迹平滑。
 3. **合理拍点间隔**：当前判定窗口为 `±95 ms`（`Perfect ≤ 35ms`、`E·L Perfect ≤ 65ms`、`Early·Late ≤ 95ms`），建议相邻拍点间隔不小于 `0.18s`。
 4. **自动检查点云朵**：引擎会自动在每 **32 拍**（距离曲末至少 8 拍）放置发光的**特殊检查点云朵**，失误后可带 3 秒音频预导从检查点续关。
-5. **延迟校准**：若不同设备或蓝牙耳机存在延迟，无需修改谱面 JSON，直接在 **设置 → 延迟校准** 中调整单一双向偏移（`-300 ~ +300 ms`），也可使用内置的 **120 BPM 实时听拍校准器** 或根据结算页的平均早晚偏差提示一键应用：
+5. **延迟校准**：若不同设备或蓝牙耳机存在延迟，无需修改谱面 JSON，直接在 **设置 → 校准** 中分别调整音频偏移（`-300 ~ +300 ms`）与输入偏移（`-200 ~ +200 ms`），也可使用内置的 **120 BPM 实时听拍校准器** 或根据结算页的平均早晚偏差提示一键应用：
    - **负值（`−`）**：拍点提前（感觉总判 Early 偏早时往 `−` 调）
    - **正值（`+`）**：拍点延后（感觉总判 Late 偏晚时往 `+` 调）
 
@@ -229,7 +244,15 @@ python3 scripts/generate-choreography.py \
   --intensity normal
 ```
 
-### 3. 低频底鼓模式（旧版）
+### 3. 分段多频段律动模板制谱
+
+[scripts/generate-segmented-beatmap.py](../scripts/generate-segmented-beatmap.py) 支持按乐曲结构分段提取多频段律动模板，适合前奏/间奏与副歌编曲反差较大的曲目（如古筝循环 + 连续鼓点段落）。
+
+### 4. 逐字歌词导入（`beatTexts`）
+
+[scripts/import-ttml-lyrics.py](../scripts/import-ttml-lyrics.py) 可自动从 AMLL TTML 数据库或酷狗 KRC（亦支持本地 `.ttml` / `.krc` / Enhanced `.lrc`）获取逐字歌词并对齐写入谱面的 `beatTexts` 字段。
+
+### 5. 低频底鼓模式（旧版）
 
 [scripts/generate-kick-beatmap.py](../scripts/generate-kick-beatmap.py) 使用 Demucs (`htdemucs`) 分离鼓轨并提取 30–150Hz 低频底鼓。适合底鼓本身非常清晰、且希望完全贴合底鼓瞬态的歌曲（例如内置《空耳 - ナナツカゼ》）：
 
