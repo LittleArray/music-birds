@@ -1,6 +1,7 @@
 export const zhCN = {
   'app.title': 'Music Birds · 飞鸟',
   'app.canvasAria': '飞鸟越过管道的小游戏画面',
+  'countdown.ready': '准备',
 
   'common.on': '开',
   'common.off': '关',

@@ -3,6 +3,7 @@ import type { Messages } from './zh-CN';
 export const en: Messages = {
   'app.title': 'Music Birds',
   'app.canvasAria': 'Music Birds rhythm flight game canvas',
+  'countdown.ready': 'READY',
 
   'common.on': 'On',
   'common.off': 'Off',
