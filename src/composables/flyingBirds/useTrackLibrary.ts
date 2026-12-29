@@ -7,6 +7,7 @@ import {
 } from '../../game/beatmapLoader';
 import { getActiveBeatmap } from '../../game/level';
 import { clamp, storage } from '../../game/storage';
+import { t } from '../../i18n';
 import type { Beatmap, SimulationState, TrackListItem, TrackRecord } from '../../game/types';
 
 export interface TrackLibraryDeps {
@@ -159,7 +160,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     if (customBeatmap.value) {
       const resolved = resolveBeatmapForId('custom');
       const audioOverride = presetAudioOverrides.value.custom;
-      const customTitle = customBeatmap.value.title?.trim() || '自定义乐谱';
+      const customTitle = customBeatmap.value.title?.trim() || t('tracks.customDefaultTitle');
       items.push({
         id: 'custom',
         label: customTitle,
@@ -181,16 +182,16 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     const rawTitle = bm.title?.trim() || '';
     const audioOverride = presetAudioOverrides.value[activePresetId.value];
     return {
-      title: rawTitle || '未命名乐谱',
+      title: rawTitle || t('tracks.untitled'),
       rawTitle,
       bpm: bm.bpm,
       beatCount: countBeatmapTaps(bm),
       hasAudio: Boolean(bm.audioUrl),
       audioLabel: audioOverride
-        ? audioOverride.name || '本地音频'
+        ? audioOverride.name || t('tracks.localAudio')
         : bm.audioUrl
-          ? '内置音频'
-          : '无音频',
+          ? t('tracks.builtinAudio')
+          : t('tracks.noAudio'),
     };
   });
 
@@ -219,7 +220,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     stopPreviewAudio();
     const bm = resolveBeatmapForId(trackId);
     if (!bm.audioUrl) {
-      showToast('暂无音频，可点击「换音频」导入');
+      showToast(t('toast.noAudioPreview'));
       return;
     }
     sound.unlock();
@@ -235,7 +236,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     audio.onerror = () => {
       if (previewAudio === audio) {
         stopPreviewAudio();
-        showToast('音频加载失败，无法试听');
+        showToast(t('toast.previewLoadFailed'));
       }
     };
     previewAudio = audio;
@@ -243,7 +244,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     void audio.play().catch(() => {
       if (previewAudio === audio) {
         stopPreviewAudio();
-        showToast('试听播放被浏览器阻止，请重试');
+        showToast(t('toast.previewBlocked'));
       }
     });
   }
@@ -257,7 +258,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     activePresetId.value = presetId;
     storage.set('presetId', presetId);
     refreshReadyState();
-    showToast(`已切换 · ${activeTrackInfo.value.title}`);
+    showToast(t('toast.switchedTrack', { title: activeTrackInfo.value.title }));
   }
 
   function importBeatmapText(
@@ -273,7 +274,11 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     storage.set('presetId', 'custom');
     storage.set('customBeatmap', JSON.stringify(parsed.beatmap));
     refreshReadyState();
-    showToast(`已导入 · ${parsed.beatmap.title || '自定义乐谱'}`);
+    showToast(
+      t('toast.importedBeatmap', {
+        title: parsed.beatmap.title || t('tracks.customDefaultTitle'),
+      }),
+    );
     return { ok: true };
   }
 
@@ -287,7 +292,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     }
     const preset = PRESET_BEATMAPS.find((p) => p.id === trackId);
     if (!preset) {
-      return { ok: false, error: '未找到目标曲目' };
+      return { ok: false, error: t('tracks.errTargetNotFound') };
     }
     const parsed = parseBeatmapJson(rawText, fallbackTitle || preset.beatmap.title || preset.label);
     if (!parsed.ok) {
@@ -304,7 +309,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
     if (activePresetId.value === trackId) {
       refreshReadyState();
     }
-    showToast(`已换谱 · ${nextBeatmap.title || preset.label}`);
+    showToast(t('toast.replacedBeatmap', { title: nextBeatmap.title || preset.label }));
     return { ok: true };
   }
 
@@ -327,7 +332,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
         refreshReadyState();
       }
     }
-    showToast(`已换音频 · ${file.name}`);
+    showToast(t('toast.replacedAudio', { name: file.name }));
   }
 
   function clearTrackAudio(trackId: string): void {
@@ -346,7 +351,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
         refreshReadyState();
       }
     }
-    showToast('已清除自定义音频');
+    showToast(t('toast.clearedAudio'));
   }
 
   function resetTrackCustomization(trackId: string): void {
@@ -374,7 +379,7 @@ export function useTrackLibrary(deps: TrackLibraryDeps) {
       sound.stopBgm();
       refreshReadyState();
     }
-    showToast('已还原默认');
+    showToast(t('toast.restoredDefault'));
   }
 
   function importAudioFile(file: File): void {

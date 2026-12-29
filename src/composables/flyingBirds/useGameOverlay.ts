@@ -1,5 +1,6 @@
 import { reactive, ref } from 'vue';
 import { PREP_SECONDS } from '../../game/constants';
+import { t } from '../../i18n';
 import type { OverlayState } from '../../game/types';
 
 export function useGameOverlay() {
@@ -16,7 +17,7 @@ export function useGameOverlay() {
     visible: true,
     title: 'Music Birds',
     tip: '',
-    buttonText: '开始',
+    buttonText: t('common.start'),
   });
   const overlayLockSec = ref(0);
 

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { GameMode } from '../game/types';
+import { useI18n } from '../i18n';
+
+const { t } = useI18n();
 
 defineProps<{
   mode: GameMode;
@@ -21,8 +24,8 @@ const emit = defineEmits<{
       class="mode-pill"
       :class="{ on: assist }"
       type="button"
-      :title="assist ? 'TAS 纠错：开（漏拍自动兜底）' : 'TAS 纠错：关'"
-      :aria-label="assist ? '关闭 TAS 纠错' : '开启 TAS 纠错'"
+      :title="assist ? t('controls.tasTitleOn') : t('controls.tasTitleOff')"
+      :aria-label="assist ? t('controls.tasAriaOn') : t('controls.tasAriaOff')"
       :aria-pressed="assist"
       @click.stop="emit('toggleTas')"
     >
@@ -32,8 +35,8 @@ const emit = defineEmits<{
       class="mode-pill auto"
       :class="{ on: autoPlay }"
       type="button"
-      :title="autoPlay ? 'AUTO 自动演示：开' : 'AUTO 自动演示：关'"
-      :aria-label="autoPlay ? '关闭 AUTO 自动演示' : '开启 AUTO 自动演示'"
+      :title="autoPlay ? t('controls.autoTitleOn') : t('controls.autoTitleOff')"
+      :aria-label="autoPlay ? t('controls.autoAriaOn') : t('controls.autoAriaOff')"
       :aria-pressed="autoPlay"
       @click.stop="emit('toggleAutoPlay')"
     >
@@ -46,8 +49,8 @@ const emit = defineEmits<{
       v-if="mode === 'play' || mode === 'paused' || mode === 'resume'"
       class="icon-btn"
       type="button"
-      :title="mode === 'paused' ? '继续 (Esc / P)' : '暂停 (Esc / P)'"
-      :aria-label="mode === 'paused' ? '继续游戏' : '暂停游戏'"
+      :title="mode === 'paused' ? t('controls.resumeTitle') : t('controls.pauseTitle')"
+      :aria-label="mode === 'paused' ? t('controls.resumeAria') : t('controls.pauseAria')"
       @click.stop="emit('togglePause')"
     >
       <!-- Play icon when paused, Pause icon when playing -->
@@ -63,8 +66,8 @@ const emit = defineEmits<{
     <button
       class="icon-btn"
       type="button"
-      title="设置与乐谱导入"
-      aria-label="打开设置与乐谱导入"
+      :title="t('controls.settingsTitle')"
+      :aria-label="t('controls.settingsAria')"
       @click.stop="emit('openSettings')"
     >
       <!-- Gear / Settings icon -->

@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref, type Ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue';
 import { createSoundEngine } from '../game/audio';
 import {
   addTrauma,
@@ -75,6 +75,7 @@ import {
   createInitialSettingsRefs,
 } from './flyingBirds/useGameSettings';
 import { useTrackLibrary } from './flyingBirds/useTrackLibrary';
+import { t, useI18n } from '../i18n';
 
 export function useFlyingBirds(
   stageRef: Ref<HTMLElement | null>,
@@ -247,7 +248,9 @@ export function useFlyingBirds(
   const offsetsVisible = computed(() => mode.value !== 'paused');
   const checkpointLabel = computed(() =>
     mode.value === 'over' && !won.value && lastCheckpointRef.value >= 0 && sim.level
-      ? `续关 (${Math.round((lastCheckpointRef.value / sim.level.N) * 100)}%)`
+      ? t('overlay.continueCheckpoint', {
+          pct: Math.round((lastCheckpointRef.value / sim.level.N) * 100),
+        })
       : null,
   );
 
@@ -257,9 +260,22 @@ export function useFlyingBirds(
   }
 
   function readyTip(): string {
-    const modeLabel = judgeMode.value === 'strict' ? '严格' : '宽松';
-    return `伴飞鸟转到正前方时按键或点击 · ${modeLabel}判定`;
+    const modeLabel =
+      judgeMode.value === 'strict' ? t('overlay.judgeStrict') : t('overlay.judgeLenient');
+    return t('overlay.readyTip', { mode: modeLabel });
   }
+
+  const { locale } = useI18n();
+  watch(locale, () => {
+    if (sim.mode === 'ready') {
+      overlay.tip = readyTip();
+      overlay.buttonText = t('common.start');
+    } else if (sim.mode === 'paused') {
+      overlay.title = t('overlay.pausedTitle');
+      overlay.tip = t('overlay.pausedTip');
+      overlay.buttonText = t('overlay.resumeBtn');
+    }
+  });
 
   function getExactSongTime(): number {
     const bgmT = sound.getBgmTime();
@@ -407,7 +423,7 @@ export function useFlyingBirds(
     score.value = next;
     if (!sim.golden && sim.score >= GOLDEN_SCORE_THRESHOLD) {
       sim.golden = true;
-      showToast('解锁黄金小鸟');
+      showToast(t('toast.goldenUnlocked'));
       sim.fx.birdFreezeTimer = 0.055;
       sim.fx.impactFlashTimer = 0.12;
       const birdXPx = runtime.width * BIRD_X_W;
@@ -564,7 +580,7 @@ export function useFlyingBirds(
     sim.bird.rot = 0;
     sim.camY = 0;
     updateAltitude(sim, 1);
-    showOverlay('Music Birds', readyTip(), '开始');
+    showOverlay('Music Birds', readyTip(), t('common.start'));
     draw();
   }
 
@@ -621,9 +637,13 @@ export function useFlyingBirds(
     addTrauma(sim.camera, 0.35);
 
     showOverlay(
-      summary.autoPlay ? '演示完成' : summary.assisted ? '演练完成' : '全曲通关',
+      summary.autoPlay
+        ? t('overlay.clearAuto')
+        : summary.assisted
+          ? t('overlay.clearTas')
+          : t('overlay.clearWin'),
       '',
-      '再来一局',
+      t('overlay.playAgain'),
       3,
     );
   }
@@ -653,9 +673,9 @@ export function useFlyingBirds(
     triggerFlash(sim.camera, 0.65, 'danger');
 
     showOverlay(
-      '未通过',
-      reason === 'ground' ? '砸到地板' : '撞到管道',
-      checkpointLabel.value ?? '再来一局',
+      t('overlay.failedTitle'),
+      reason === 'ground' ? t('overlay.failedGround') : t('overlay.failedPipe'),
+      checkpointLabel.value ?? t('overlay.playAgain'),
       3,
     );
   }
@@ -929,7 +949,7 @@ export function useFlyingBirds(
     runtime.resumeBgmStarted = false;
     countdownVisible.value = false;
     sound.pauseBgm();
-    showOverlay('已暂停', '按 Esc / 空格继续', '继续', 3);
+    showOverlay(t('overlay.pausedTitle'), t('overlay.pausedTip'), t('overlay.resumeBtn'), 3);
   }
 
   function resumeGame(): void {
@@ -1102,7 +1122,7 @@ export function useFlyingBirds(
 
     restorePersistedTracks();
     buildAndUseLevel();
-    showOverlay('Music Birds', readyTip(), '开始');
+    showOverlay('Music Birds', readyTip(), t('common.start'));
 
     fitCanvas();
     resizeObserver = new ResizeObserver(fitCanvas);

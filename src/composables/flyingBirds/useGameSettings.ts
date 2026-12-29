@@ -10,6 +10,7 @@ import {
 } from '../../game/constants';
 import { clamp, storage } from '../../game/storage';
 import { VALID_THEME_IDS } from '../../game/themes';
+import { t } from '../../i18n';
 import type {
   HitSoundId,
   HitSoundPreference,
@@ -191,7 +192,7 @@ export function createGameSettingsActions(deps: GameSettingsActionsDeps) {
       sim.usedAssist = true;
     }
     storage.set('tas', refs.assist.value ? '1' : '0');
-    showToast(refs.assist.value ? 'TAS 已开启' : 'TAS 已关闭');
+    showToast(refs.assist.value ? t('toast.tasOn') : t('toast.tasOff'));
   }
 
   function toggleAutoPlay(): void {
@@ -209,7 +210,7 @@ export function createGameSettingsActions(deps: GameSettingsActionsDeps) {
       sim.usedAuto = true;
     }
     storage.set('autoPlay', refs.autoPlay.value ? '1' : '0');
-    showToast(refs.autoPlay.value ? 'AUTO 演示已开启' : 'AUTO 演示已关闭');
+    showToast(refs.autoPlay.value ? t('toast.autoOn') : t('toast.autoOff'));
   }
 
   function previewHitSound(id?: HitSoundId): void {
@@ -285,7 +286,7 @@ export function createGameSettingsActions(deps: GameSettingsActionsDeps) {
     sim.inputOffsetMs = clamped;
     storage.set('inputOffsetMs', clamped);
     const sign = clamped > 0 ? '+' : '';
-    showToast(`触控延迟 ${sign}${clamped} ms`);
+    showToast(t('toast.inputOffset', { val: `${sign}${clamped}` }));
   }
 
   return {

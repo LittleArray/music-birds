@@ -8,6 +8,9 @@ import SettingsModal from './components/SettingsModal.vue';
 import ToastBanner from './components/ToastBanner.vue';
 import TopControls from './components/TopControls.vue';
 import { useFlyingBirds } from './composables/useFlyingBirds';
+import { useI18n } from './i18n';
+
+const { t } = useI18n();
 
 const stageRef = ref<HTMLElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -120,7 +123,7 @@ function handleReplaceTrackBeatmap(
 
 <template>
   <div ref="stageRef" class="stage" @pointerdown="handleStagePointerDown">
-    <canvas ref="canvasRef" role="img" aria-label="飞鸟越过管道的小游戏画面" />
+    <canvas ref="canvasRef" role="img" :aria-label="t('app.canvasAria')" />
 
     <GameHud
       :visible="hudVisible"
