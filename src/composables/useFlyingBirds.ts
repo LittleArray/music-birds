@@ -388,7 +388,6 @@ export function useFlyingBirds(
     beatResults: [],
     beatScores: [],
     stats: createJudgeStats(),
-    tooEarlyStreak: 0,
     snapOffset: 0,
     lastCheckpoint: -1,
     checkpointUses: 0,
@@ -614,7 +613,6 @@ export function useFlyingBirds(
     sim.beatScores = sim.level ? Array(sim.level.N).fill(0) : [];
     beatScoreSum = 0;
     sim.stats = createJudgeStats();
-    sim.tooEarlyStreak = 0;
     sim.snapOffset = 0;
     pendingPreInput = null;
     sim.lastCheckpoint = -1;
@@ -1182,7 +1180,7 @@ export function useFlyingBirds(
     );
   }
 
-  function die(reason: DeathReason): void {
+  function die(_reason: DeathReason = 'pipe'): void {
     if (sim.mode !== 'play') return;
     sim.won = false;
     won.value = false;
@@ -1203,20 +1201,13 @@ export function useFlyingBirds(
     addTrauma(sim.camera, 0.95);
     punchZoom(sim.camera, 0.78);
     punchTilt(sim.camera, (Math.random() > 0.5 ? 1 : -1) * 0.55);
-    punchKick(sim.camera, -12, reason === 'ground' ? -10 : 8);
+    punchKick(sim.camera, -12, 8);
     triggerChroma(sim.camera, 1.0);
     triggerFlash(sim.camera, 0.65, 'danger');
 
-    let why = '失误';
-    if (reason === 'miss') why = `第 ${sim.nextBeat + 1} 拍漏拍`;
-    else if (reason === 'extra') why = '拍外误触';
-    else if (reason === 'overload') why = '连续过早点击';
-    else if (reason === 'pipe') why = '撞到管道';
-    else if (reason === 'ground') why = '落地';
-
     showOverlay(
       '未通过',
-      why,
+      '撞到管道',
       checkpointLabel.value ?? '再来一局',
       3,
     );
@@ -1248,7 +1239,6 @@ export function useFlyingBirds(
     }
     refreshScoreAndGolden();
     sim.beatResults[i] = judgment;
-    sim.tooEarlyStreak = 0;
     if (breakCombo) {
       sim.fx.combo = 0;
       combo.value = 0;
@@ -1303,7 +1293,6 @@ export function useFlyingBirds(
     refreshScoreAndGolden();
     sim.fx.combo = 0;
     combo.value = 0;
-    sim.tooEarlyStreak += 1;
     sound.play('flap');
     const bx = width * BIRD_X_W;
     const by = (sim.bird.y - sim.camY) * height;
@@ -1465,7 +1454,6 @@ export function useFlyingBirds(
     sim.beatResults = Array(sim.level.N).fill(null);
     sim.beatScores = Array(sim.level.N).fill(0);
     beatScoreSum = 0;
-    sim.tooEarlyStreak = 0;
     sim.snapOffset = 0;
     pendingPreInput = null;
     sim.lastCheckpoint = -1;
@@ -1553,7 +1541,6 @@ export function useFlyingBirds(
     sim.bird.rot = 0;
     sim.camY = sim.bird.y - 0.44;
     sim.snapOffset = 0;
-    sim.tooEarlyStreak = 0;
 
     for (const pipe of lv.pipes) {
       pipe.cleared = pipe.t < ts - lv.gateHalf;
@@ -1796,13 +1783,8 @@ export function useFlyingBirds(
 
     const invincible = sim.assist || sim.autoPlay;
     if (b.y + R_H >= sim.camY + GROUND_TOP) {
-      if (invincible) {
-        b.y = sim.camY + GROUND_TOP - R_H;
-        b.vy = Math.min(b.vy, 0);
-      } else {
-        die('ground');
-        return;
-      }
+      b.y = sim.camY + GROUND_TOP - R_H;
+      b.vy = Math.min(b.vy, 0);
     }
 
     // 管道碰撞（精确圆形小鸟 vs 上下管道矩形碰撞体）与通过检测合并为单次遍历，超出当前窗口提前终止

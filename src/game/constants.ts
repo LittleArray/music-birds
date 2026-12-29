@@ -49,7 +49,6 @@ export const OFFSET_MAX_MS = 300;
 export const INPUT_OFFSET_MIN_MS = -200;
 export const INPUT_OFFSET_MAX_MS = 200;
 
-export const OVERLOAD_LIMIT = 3;
 export const CHECKPOINT_EVERY = 32;
 export const SNAP_TAU = 0.07;
 export const SPEED_OPTIONS = [1, 1.1, 1.2, 1.3, 1.5] as const;

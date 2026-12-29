@@ -3,7 +3,7 @@ import type { EffectsState } from './effects';
 
 export type GameMode = 'ready' | 'prep' | 'resume' | 'play' | 'paused' | 'over';
 
-export type DeathReason = 'miss' | 'extra' | 'pipe' | 'ground' | 'overload';
+export type DeathReason = 'pipe';
 
 export type SfxKind =
   | 'flap'
@@ -309,7 +309,6 @@ export interface SimulationState {
   beatResults: (HitJudgment | null)[];
   beatScores: number[];
   stats: JudgeStats;
-  tooEarlyStreak: number;
   snapOffset: number;
   lastCheckpoint: number;
   checkpointUses: number;
