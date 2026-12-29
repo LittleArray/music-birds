@@ -2,6 +2,9 @@
 import { HIT_SOUND_PRESETS, SPEED_OPTIONS } from '../../game/constants';
 import { THEME_PRESETS } from '../../game/themes';
 import type { HitSoundPreference, JudgeMode, ThemeId } from '../../game/types';
+import { useI18n } from '../../i18n';
+
+const { locale, setLocale, t, LOCALE_OPTIONS } = useI18n();
 
 defineProps<{
   muted: boolean;
@@ -39,7 +42,23 @@ const emit = defineEmits<{
 
 <template>
   <section class="card">
-    <div class="section-title">主题</div>
+    <div class="section-title">{{ t('settings.language') }}</div>
+    <div class="lang-grid">
+      <button
+        v-for="opt in LOCALE_OPTIONS"
+        :key="opt.id"
+        type="button"
+        class="theme-chip lang-chip"
+        :class="{ active: locale === opt.id }"
+        @click="setLocale(opt.id)"
+      >
+        {{ opt.label }}
+      </button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-title">{{ t('settings.theme') }}</div>
     <div class="theme-grid">
       <button
         type="button"
@@ -51,7 +70,7 @@ const emit = defineEmits<{
           <i style="background: #2f6fed" />
           <i style="background: #2f9e5f" />
         </span>
-        <span>跟随</span>
+        <span>{{ t('common.follow') }}</span>
       </button>
       <button
         v-for="tp in THEME_PRESETS"
@@ -68,13 +87,13 @@ const emit = defineEmits<{
           <i :style="{ background: tp.colors.accent }" />
           <i :style="{ background: tp.colors.success }" />
         </span>
-        <span>{{ tp.name }}</span>
+        <span>{{ t(`theme.${tp.id}`) }}</span>
       </button>
     </div>
     <div class="switch-row" style="margin-top: 10px">
       <div>
-        <div class="switch-label">场景特效</div>
-        <div class="switch-desc">全屏烟花等谱面演出特效</div>
+        <div class="switch-label">{{ t('settings.sceneFx') }}</div>
+        <div class="switch-desc">{{ t('settings.sceneFxDesc') }}</div>
       </div>
       <button
         type="button"
@@ -83,12 +102,12 @@ const emit = defineEmits<{
         :aria-pressed="sceneFxEnabled"
         @click="emit('toggleSceneFx')"
       >
-        {{ sceneFxEnabled ? '开' : '关' }}
+        {{ sceneFxEnabled ? t('common.on') : t('common.off') }}
       </button>
     </div>
     <div class="volume-row">
       <div class="volume-head">
-        <span class="switch-label">默认视野 (FOV)</span>
+        <span class="switch-label">{{ t('settings.defaultFov') }}</span>
         <span class="inline-links">
           <span class="volume-val">{{ defaultFov }}%</span>
           <button
@@ -97,7 +116,7 @@ const emit = defineEmits<{
             type="button"
             @click="emit('setDefaultFov', 100)"
           >
-            重置
+            {{ t('common.reset') }}
           </button>
         </span>
       </div>
@@ -110,13 +129,13 @@ const emit = defineEmits<{
         :value="defaultFov"
         @input="emit('setDefaultFov', Number(($event.target as HTMLInputElement).value))"
       />
-      <div class="switch-desc">数值越大视野越广（70%–160%）</div>
+      <div class="switch-desc">{{ t('settings.defaultFovDesc') }}</div>
     </div>
   </section>
 
   <section class="card">
     <div class="switch-row">
-      <div class="switch-label">声音</div>
+      <div class="switch-label">{{ t('settings.sound') }}</div>
       <button
         type="button"
         class="pill-toggle"
@@ -124,13 +143,13 @@ const emit = defineEmits<{
         :aria-pressed="!muted"
         @click="emit('toggleSound')"
       >
-        {{ muted ? '关' : '开' }}
+        {{ muted ? t('common.off') : t('common.on') }}
       </button>
     </div>
 
     <div class="volume-row">
       <div class="volume-head">
-        <span class="switch-label">音乐</span>
+        <span class="switch-label">{{ t('settings.bgm') }}</span>
         <span class="volume-val">{{ bgmVolume }}%</span>
       </div>
       <input
@@ -147,7 +166,7 @@ const emit = defineEmits<{
 
     <div class="volume-row">
       <div class="volume-head">
-        <span class="switch-label">音效</span>
+        <span class="switch-label">{{ t('settings.sfx') }}</span>
         <span class="volume-val">{{ sfxVolume }}%</span>
       </div>
       <input
@@ -165,8 +184,8 @@ const emit = defineEmits<{
 
     <div class="switch-row">
       <div>
-        <div class="switch-label">智能响度均衡</div>
-        <div class="switch-desc">按原曲实时响度动态抬升拍子音效</div>
+        <div class="switch-label">{{ t('settings.smartLoudness') }}</div>
+        <div class="switch-desc">{{ t('settings.smartLoudnessDesc') }}</div>
       </div>
       <button
         type="button"
@@ -175,12 +194,12 @@ const emit = defineEmits<{
         :aria-pressed="smartLoudness"
         @click="emit('toggleSmartLoudness')"
       >
-        {{ smartLoudness ? '开' : '关' }}
+        {{ smartLoudness ? t('common.on') : t('common.off') }}
       </button>
     </div>
 
     <div class="sub-block">
-      <div class="switch-label">打击音</div>
+      <div class="switch-label">{{ t('settings.hitSound') }}</div>
       <div class="hitsound-grid">
         <button
           type="button"
@@ -188,7 +207,7 @@ const emit = defineEmits<{
           :class="{ active: hitSound === 'auto' }"
           @click="emit('setHitSound', 'auto')"
         >
-          跟随
+          {{ t('common.follow') }}
         </button>
         <button
           v-for="preset in HIT_SOUND_PRESETS"
@@ -198,15 +217,15 @@ const emit = defineEmits<{
           :class="{ active: hitSound === preset.id }"
           @click="emit('setHitSound', preset.id)"
         >
-          {{ preset.label }}
+          {{ t(`hitSound.${preset.id}`) }}
         </button>
       </div>
     </div>
 
     <div class="switch-row">
       <div>
-        <div class="switch-label">漂移补偿</div>
-        <div class="switch-desc">压圈踩拍时平滑拉回辅助圈中心</div>
+        <div class="switch-label">{{ t('settings.driftComp') }}</div>
+        <div class="switch-desc">{{ t('settings.driftCompDesc') }}</div>
       </div>
       <button
         type="button"
@@ -215,14 +234,14 @@ const emit = defineEmits<{
         :aria-pressed="driftCompensation"
         @click="emit('toggleDriftCompensation')"
       >
-        {{ driftCompensation ? '开' : '关' }}
+        {{ driftCompensation ? t('common.on') : t('common.off') }}
       </button>
     </div>
 
     <div class="switch-row">
       <div>
-        <div class="switch-label">TAS 纠错</div>
-        <div class="switch-desc">漏拍自动兜底 · 补拍 0 分</div>
+        <div class="switch-label">{{ t('settings.tas') }}</div>
+        <div class="switch-desc">{{ t('settings.tasDesc') }}</div>
       </div>
       <button
         type="button"
@@ -231,14 +250,14 @@ const emit = defineEmits<{
         :aria-pressed="assist"
         @click="emit('toggleTas')"
       >
-        {{ assist ? '开' : '关' }}
+        {{ assist ? t('common.on') : t('common.off') }}
       </button>
     </div>
 
     <div class="switch-row">
       <div>
-        <div class="switch-label">AUTO 演示</div>
-        <div class="switch-desc">全程自动 · 不计入记录</div>
+        <div class="switch-label">{{ t('settings.autoPlay') }}</div>
+        <div class="switch-desc">{{ t('settings.autoPlayDesc') }}</div>
       </div>
       <button
         type="button"
@@ -247,12 +266,12 @@ const emit = defineEmits<{
         :aria-pressed="autoPlay"
         @click="emit('toggleAutoPlay')"
       >
-        {{ autoPlay ? '开' : '关' }}
+        {{ autoPlay ? t('common.on') : t('common.off') }}
       </button>
     </div>
 
     <div class="sub-block">
-      <div class="switch-label">判定</div>
+      <div class="switch-label">{{ t('settings.judge') }}</div>
       <div class="judge-seg">
         <button
           type="button"
@@ -260,8 +279,8 @@ const emit = defineEmits<{
           :class="{ active: judgeMode === 'lenient' }"
           @click="emit('setJudgeMode', 'lenient')"
         >
-          <b>宽松</b>
-          <span>自动顺延相邻拍</span>
+          <b>{{ t('settings.judgeLenientTitle') }}</b>
+          <span>{{ t('settings.judgeLenientDesc') }}</span>
         </button>
         <button
           type="button"
@@ -269,14 +288,14 @@ const emit = defineEmits<{
           :class="{ active: judgeMode === 'strict' }"
           @click="emit('setJudgeMode', 'strict')"
         >
-          <b>严格</b>
-          <span>严格按序计分</span>
+          <b>{{ t('settings.judgeStrictTitle') }}</b>
+          <span>{{ t('settings.judgeStrictDesc') }}</span>
         </button>
       </div>
     </div>
 
     <div class="sub-block">
-      <div class="switch-label">倍速</div>
+      <div class="switch-label">{{ t('settings.speed') }}</div>
       <div class="speed-grid">
         <button
           v-for="opt in SPEED_OPTIONS"
@@ -461,6 +480,16 @@ const emit = defineEmits<{
 }
 
 .hitsound-chip {
+  justify-content: center;
+}
+
+.lang-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.lang-chip {
   justify-content: center;
 }
 

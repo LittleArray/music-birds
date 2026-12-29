@@ -10,6 +10,9 @@ import type {
 import OffsetControls from './OffsetControls.vue';
 import SettingsPlayTab from './settings/SettingsPlayTab.vue';
 import SettingsTracksTab from './settings/SettingsTracksTab.vue';
+import { useI18n } from '../i18n';
+
+const { t } = useI18n();
 
 defineProps<{
   open: boolean;
@@ -100,11 +103,11 @@ defineExpose({
     data-settings-panel
     role="dialog"
     aria-modal="true"
-    aria-label="游戏设置与乐谱管理"
+    :aria-label="t('settings.dialogAria')"
   >
     <div class="settings-sheet">
       <header class="settings-header">
-        <h2>设置</h2>
+        <h2>{{ t('settings.title') }}</h2>
         <div class="tab-bar" role="tablist">
           <button
             type="button"
@@ -114,7 +117,7 @@ defineExpose({
             :aria-selected="activeTab === 'tracks'"
             @click="activeTab = 'tracks'"
           >
-            曲库
+            {{ t('settings.tabTracks') }}
           </button>
           <button
             type="button"
@@ -124,7 +127,7 @@ defineExpose({
             :aria-selected="activeTab === 'play'"
             @click="activeTab = 'play'"
           >
-            玩法
+            {{ t('settings.tabPlay') }}
           </button>
           <button
             type="button"
@@ -134,10 +137,10 @@ defineExpose({
             :aria-selected="activeTab === 'calib'"
             @click="activeTab = 'calib'"
           >
-            校准
+            {{ t('settings.tabCalib') }}
           </button>
         </div>
-        <button class="close-btn" type="button" aria-label="关闭设置" @click="emit('close')">
+        <button class="close-btn" type="button" :aria-label="t('settings.closeAria')" @click="emit('close')">
           ✕
         </button>
       </header>
@@ -196,8 +199,10 @@ defineExpose({
 
         <section v-else class="card">
           <div class="section-head">
-            <span class="section-title">延迟偏移</span>
-            <button class="link-btn" type="button" @click="emit('resetOffset')">归零</button>
+            <span class="section-title">{{ t('settings.offsetSection') }}</span>
+            <button class="link-btn" type="button" @click="emit('resetOffset')">
+              {{ t('settings.offsetZero') }}
+            </button>
           </div>
           <OffsetControls
             :offset-ms="offsetMs"

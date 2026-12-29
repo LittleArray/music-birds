@@ -2,6 +2,9 @@
 import { ref } from 'vue';
 import { createSampleBeatmapJson } from '../../game/beatmapLoader';
 import type { Beatmap, TrackListItem } from '../../game/types';
+import { useI18n } from '../../i18n';
+
+const { t } = useI18n();
 
 defineProps<{
   activePresetId: string;
@@ -76,7 +79,7 @@ async function onTrackBeatmapFileChange(e: Event): Promise<void> {
     emit('replaceTrackBeatmap', targetId, text, baseName);
     emit('update:trackErrorMsg', '');
   } catch {
-    emit('update:trackErrorMsg', '读取乐谱文件失败，请重试');
+    emit('update:trackErrorMsg', t('tracks.errReadFile'));
   }
 }
 
@@ -101,7 +104,7 @@ async function onBeatmapFileChange(e: Event): Promise<void> {
     emit('importBeatmap', text, baseName);
     emit('update:errorMsg', '');
   } catch {
-    emit('update:errorMsg', '读取乐谱文件失败，请重试');
+    emit('update:errorMsg', t('tracks.errReadFile'));
   }
 }
 
@@ -115,10 +118,10 @@ function onAudioFileChange(e: Event): void {
 
 function submitPastedJson(): void {
   if (!jsonText.value.trim()) {
-    emit('update:errorMsg', '请先粘贴乐谱 JSON 内容');
+    emit('update:errorMsg', t('tracks.errEmptyJson'));
     return;
   }
-  emit('importBeatmap', jsonText.value, '自定义乐谱');
+  emit('importBeatmap', jsonText.value, t('tracks.customDefaultTitle'));
 }
 
 function downloadTemplate(): void {
@@ -137,7 +140,7 @@ function downloadTemplate(): void {
     <div class="track-summary">
       <div class="track-name">{{ trackInfo.title }}</div>
       <div class="track-meta">
-        <span>{{ trackInfo.beatCount }} 拍</span>
+        <span>{{ t('tracks.beats', { count: trackInfo.beatCount }) }}</span>
         <span v-if="trackInfo.bpm">· {{ trackInfo.bpm }} BPM</span>
         <span>· {{ trackInfo.audioLabel }}</span>
       </div>
@@ -157,9 +160,11 @@ function downloadTemplate(): void {
         >
           <div class="track-item-title">{{ track.label }}</div>
           <div class="track-item-meta">
-            <span>{{ track.beatCount }} 拍</span>
+            <span>{{ t('tracks.beats', { count: track.beatCount }) }}</span>
             <span v-if="track.bpm">· {{ track.bpm }} BPM</span>
-            <span v-if="track.bestScore > 0" class="track-best">· 最高 {{ track.bestScore }}</span>
+            <span v-if="track.bestScore > 0" class="track-best">
+              {{ t('tracks.bestScore', { score: track.bestScore }) }}
+            </span>
             <span v-if="track.hasCustomAudio" class="track-tag">
               {{ track.audioName }}
             </span>
@@ -171,7 +176,7 @@ function downloadTemplate(): void {
             class="track-mini-btn"
             :class="{ playing: previewingTrackId === track.id }"
             :disabled="!track.hasAudio"
-            :title="track.hasAudio ? '试听' : '无音频'"
+            :title="track.hasAudio ? t('tracks.preview') : t('tracks.noAudio')"
             @click.stop="emit('togglePreview', track.id)"
           >
             {{ previewingTrackId === track.id ? '■' : '▶' }}
@@ -181,14 +186,14 @@ function downloadTemplate(): void {
             class="track-mini-btn"
             @click.stop="triggerTrackBeatmapUpload(track.id)"
           >
-            换谱
+            {{ t('tracks.replaceBeatmap') }}
           </button>
           <button
             type="button"
             class="track-mini-btn"
             @click.stop="triggerTrackAudioUpload(track.id)"
           >
-            换音
+            {{ t('tracks.replaceAudio') }}
           </button>
           <button
             v-if="track.hasCustomBeatmap || track.hasCustomAudio"
@@ -196,7 +201,7 @@ function downloadTemplate(): void {
             class="track-mini-btn danger"
             @click.stop="emit('resetTrack', track.id)"
           >
-            还原
+            {{ t('common.restore') }}
           </button>
         </div>
       </div>
@@ -222,21 +227,23 @@ function downloadTemplate(): void {
 
   <section class="card">
     <div class="section-head">
-      <span class="section-title">自定义导入</span>
+      <span class="section-title">{{ t('tracks.customImport') }}</span>
       <div class="inline-links">
         <button class="link-btn" type="button" @click="showPasteBox = !showPasteBox">
-          {{ showPasteBox ? '收起' : '粘贴 JSON' }}
+          {{ showPasteBox ? t('tracks.collapse') : t('tracks.pasteJson') }}
         </button>
-        <button class="link-btn" type="button" @click="downloadTemplate">模板</button>
+        <button class="link-btn" type="button" @click="downloadTemplate">
+          {{ t('tracks.template') }}
+        </button>
       </div>
     </div>
 
     <div class="import-actions">
       <button class="action-btn primary" type="button" @click="triggerBeatmapUpload">
-        导入谱面
+        {{ t('tracks.importBeatmap') }}
       </button>
       <button class="action-btn" type="button" @click="triggerAudioUpload">
-        导入音频
+        {{ t('tracks.importAudio') }}
       </button>
     </div>
 
@@ -257,17 +264,19 @@ function downloadTemplate(): void {
 
     <div v-if="customAudioName" class="audio-pill">
       <span class="audio-pill-name">{{ customAudioName }}</span>
-      <button class="link-btn danger" type="button" @click="emit('clearAudio')">清除</button>
+      <button class="link-btn danger" type="button" @click="emit('clearAudio')">
+        {{ t('common.clear') }}
+      </button>
     </div>
 
     <div v-if="showPasteBox" class="paste-box">
       <textarea
         v-model="jsonText"
         rows="4"
-        placeholder='{"title":"我的谱子","bpm":128,"taps":[0.5,1.0,1.5]}'
+        :placeholder="t('tracks.pastePlaceholder')"
       />
       <button class="action-btn primary full" type="button" @click="submitPastedJson">
-        加载谱面
+        {{ t('tracks.loadBeatmap') }}
       </button>
     </div>
 

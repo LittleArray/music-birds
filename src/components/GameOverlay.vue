@@ -2,6 +2,9 @@
 import { computed } from 'vue';
 import { OFFSET_MAX_MS, OFFSET_MIN_MS } from '../game/constants';
 import type { GameMode, OverlayState, ResultSummary, TrackRecord } from '../game/types';
+import { useI18n } from '../i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   mode: GameMode;
@@ -34,7 +37,6 @@ const calibrationHint = computed(() => {
   );
   return {
     avg,
-    direction: avg < 0 ? '偏早' : '偏晚',
     suggested,
     suggestedText: `${suggested > 0 ? '+' : ''}${suggested} ms`,
   };
@@ -53,29 +55,29 @@ const calibrationHint = computed(() => {
         <div class="result-top">
           <div class="rank-badge" :class="`rank-${results.rank.toLowerCase()}`">
             <span>{{ results.rank }}</span>
-            <small v-if="results.rank === 'P'">完美</small>
-            <small v-else-if="results.rank === 'AUTO'">演示</small>
-            <small v-else-if="results.rank === 'TAS'">辅助</small>
+            <small v-if="results.rank === 'P'">{{ t('overlay.rankPerfect') }}</small>
+            <small v-else-if="results.rank === 'AUTO'">{{ t('overlay.rankAuto') }}</small>
+            <small v-else-if="results.rank === 'TAS'">{{ t('overlay.rankTas') }}</small>
           </div>
           <div class="result-metrics">
             <div class="metric-row">
-              <span>得分</span>
+              <span>{{ t('overlay.metricScore') }}</span>
               <b>{{ results.score }}</b>
             </div>
             <div class="metric-row">
-              <span>进度</span>
+              <span>{{ t('overlay.metricProgress') }}</span>
               <b>{{ results.progress }}%</b>
             </div>
             <div class="metric-row">
-              <span>精准</span>
+              <span>{{ t('overlay.metricAccuracy') }}</span>
               <b>{{ results.stats.accCount > 0 ? `${results.accuracy.toFixed(1)}%` : '—' }}</b>
             </div>
             <div v-if="results.assisted" class="metric-row">
-              <span>补拍</span>
+              <span>{{ t('overlay.metricAutoHits') }}</span>
               <b>{{ results.autoHits }}</b>
             </div>
             <div v-else class="metric-row">
-              <span>连击</span>
+              <span>{{ t('overlay.metricCombo') }}</span>
               <b>{{ results.maxCombo }}</b>
             </div>
           </div>
@@ -88,10 +90,10 @@ const calibrationHint = computed(() => {
           <span class="chip danger">E {{ results.stats.early }}</span>
           <span class="chip danger">L {{ results.stats.late }}</span>
           <span v-if="results.stats.tooEarly > 0" class="chip danger">
-            过早 {{ results.stats.tooEarly }}
+            {{ t('overlay.chipTooEarly', { count: results.stats.tooEarly }) }}
           </span>
           <span v-if="results.stats.miss > 0" class="chip danger">
-            漏 {{ results.stats.miss }}
+            {{ t('overlay.chipMiss', { count: results.stats.miss }) }}
           </span>
         </div>
 
@@ -99,17 +101,17 @@ const calibrationHint = computed(() => {
           v-if="results.newRecord || results.speed !== 1 || results.checkpointUses > 0"
           class="result-tags"
         >
-          <span v-if="results.newRecord" class="tag record">新纪录</span>
+          <span v-if="results.newRecord" class="tag record">{{ t('overlay.tagNewRecord') }}</span>
           <span v-if="results.speed !== 1" class="tag">×{{ results.speed }}</span>
           <span v-if="results.checkpointUses > 0" class="tag">
-            续关 ×{{ results.checkpointUses }}
+            {{ t('overlay.tagCheckpoint', { count: results.checkpointUses }) }}
           </span>
         </div>
 
         <div v-if="calibrationHint" class="calib-hint">
           <span>
-            平均 <b>{{ calibrationHint.avg > 0 ? '+' : '' }}{{ calibrationHint.avg }} ms</b>
-            → 建议 <b>{{ calibrationHint.suggestedText }}</b>
+            {{ t('overlay.calibAvg') }} <b>{{ calibrationHint.avg > 0 ? '+' : '' }}{{ calibrationHint.avg }} ms</b>
+            → {{ t('overlay.calibSuggested') }} <b>{{ calibrationHint.suggestedText }}</b>
           </span>
           <button
             type="button"
@@ -117,19 +119,19 @@ const calibrationHint = computed(() => {
             :disabled="locked"
             @click.stop="emit('applyOffset', calibrationHint.avg)"
           >
-            应用
+            {{ t('common.apply') }}
           </button>
         </div>
       </div>
 
       <!-- 准备界面曲目最佳记录 -->
       <div v-if="mode === 'ready' && record" class="track-record">
-        最佳 <b>{{ record.progress }}%</b> · <b>{{ record.accuracy.toFixed(1) }}%</b>
-        <span v-if="record.cleared" class="cleared-tag">通关</span>
+        {{ t('overlay.recordBest') }} <b>{{ record.progress }}%</b> · <b>{{ record.accuracy.toFixed(1) }}%</b>
+        <span v-if="record.cleared" class="cleared-tag">{{ t('overlay.recordCleared') }}</span>
       </div>
 
       <div class="best">
-        最高 <b>{{ best }}</b>
+        {{ t('overlay.highScore') }} <b>{{ best }}</b>
       </div>
 
       <button
@@ -153,10 +155,10 @@ const calibrationHint = computed(() => {
           :disabled="locked"
           @click.stop="emit('restart')"
         >
-          重开
+          {{ t('overlay.restart') }}
         </button>
         <button class="secondary" type="button" :disabled="locked" @click.stop="emit('openSettings')">
-          选曲与设置
+          {{ t('overlay.tracksAndSettings') }}
         </button>
       </div>
     </div>

@@ -7,6 +7,9 @@ import {
   OFFSET_MIN_MS,
   OFFSET_STEP_MS,
 } from '../game/constants';
+import { useI18n } from '../i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   offsetMs: number;
@@ -61,7 +64,7 @@ const suggestedOffsetMs = computed(() => {
 });
 
 const lastDeltaText = computed(() => {
-  if (lastDelta.value === null) return '先听 2 拍再跟拍点击或按空格';
+  if (lastDelta.value === null) return t('offset.calibPrompt');
   const sign = lastDelta.value > 0 ? '+' : '';
   return `${sign}${lastDelta.value} ms`;
 });
@@ -184,14 +187,14 @@ onUnmounted(() => {
   <div class="offsets">
     <div class="offset-group">
       <div class="offset-label-row">
-        <span class="offset-name">触控延迟</span>
-        <span class="offset-sub">移动端优先调此项 · 输入补偿</span>
+        <span class="offset-name">{{ t('offset.inputTitle') }}</span>
+        <span class="offset-sub">{{ t('offset.inputSub') }}</span>
       </div>
       <div class="offrow">
         <button
           class="offbtn"
           type="button"
-          aria-label="触控延迟减 5 毫秒"
+          :aria-label="t('offset.inputMinusAria')"
           @click.stop="emit('adjustInput', -OFFSET_STEP_MS)"
         >
           −
@@ -200,7 +203,7 @@ onUnmounted(() => {
         <button
           class="offbtn"
           type="button"
-          aria-label="触控延迟加 5 毫秒"
+          :aria-label="t('offset.inputPlusAria')"
           @click.stop="emit('adjustInput', OFFSET_STEP_MS)"
         >
           +
@@ -214,22 +217,24 @@ onUnmounted(() => {
         :max="INPUT_OFFSET_MAX_MS"
         :step="OFFSET_STEP_MS"
         :value="inputOffsetMs"
-        aria-label="触控延迟滑块"
+        :aria-label="t('offset.inputSliderAria')"
         @input="emit('setInputOffset', Number(($event.target as HTMLInputElement).value))"
       />
-      <div class="offhint">判定偏早调 <b>−</b> · 判定偏晚调 <b>+</b></div>
+      <div class="offhint">
+        {{ t('offset.inputHintEarly') }} <b>−</b> · {{ t('offset.inputHintLate') }} <b>+</b>
+      </div>
     </div>
 
     <div class="offset-group">
       <div class="offset-label-row">
-        <span class="offset-name">音频响应延迟</span>
-        <span class="offset-sub">一般保持 0 · 蓝牙耳机调 +</span>
+        <span class="offset-name">{{ t('offset.audioTitle') }}</span>
+        <span class="offset-sub">{{ t('offset.audioSub') }}</span>
       </div>
       <div class="offrow">
         <button
           class="offbtn"
           type="button"
-          aria-label="音频延迟减 5 毫秒"
+          :aria-label="t('offset.audioMinusAria')"
           @click.stop="emit('adjust', -OFFSET_STEP_MS)"
         >
           −
@@ -238,7 +243,7 @@ onUnmounted(() => {
         <button
           class="offbtn"
           type="button"
-          aria-label="音频延迟加 5 毫秒"
+          :aria-label="t('offset.audioPlusAria')"
           @click.stop="emit('adjust', OFFSET_STEP_MS)"
         >
           +
@@ -252,18 +257,20 @@ onUnmounted(() => {
         :max="OFFSET_MAX_MS"
         :step="OFFSET_STEP_MS"
         :value="offsetMs"
-        aria-label="音频响应延迟滑块"
+        :aria-label="t('offset.audioSliderAria')"
         @input="emit('setOffset', Number(($event.target as HTMLInputElement).value))"
       />
-      <div class="offhint">蓝牙/外放延迟调 <b>+</b> · 画面偏慢调 <b>−</b></div>
+      <div class="offhint">
+        {{ t('offset.audioHintBt') }} <b>+</b> · {{ t('offset.audioHintVisual') }} <b>−</b>
+      </div>
     </div>
 
     <!-- 实时听拍校准器 -->
     <div class="calib-box">
       <div class="calib-head">
-        <span class="calib-title">听拍校准 · {{ CALIB_BPM }} BPM</span>
+        <span class="calib-title">{{ t('offset.calibTitle', { bpm: CALIB_BPM }) }}</span>
         <button type="button" class="calib-toggle" @click.stop="toggleCalibration">
-          {{ calibrating ? '停止' : '开始' }}
+          {{ calibrating ? t('common.stop') : t('common.start') }}
         </button>
       </div>
 
@@ -289,9 +296,9 @@ onUnmounted(() => {
           />
         </div>
         <div class="calib-scale-labels">
-          <span>← 偏早</span>
+          <span>{{ t('offset.calibEarly') }}</span>
           <span>0</span>
-          <span>偏晚 →</span>
+          <span>{{ t('offset.calibLate') }}</span>
         </div>
 
         <button
@@ -299,15 +306,16 @@ onUnmounted(() => {
           class="calib-tap-btn"
           @pointerdown.prevent.stop="recordTap"
         >
-          跟拍点击 / 空格 ({{ samples.length }}/8)
+          {{ t('offset.calibTapBtn', { count: samples.length }) }}
         </button>
 
         <div v-if="samples.length >= 4 && suggestedOffsetMs !== null" class="calib-result">
           <span>
-            建议触控延迟 <b>{{ suggestedOffsetMs > 0 ? '+' : '' }}{{ suggestedOffsetMs }} ms</b>
+            {{ t('offset.calibSuggested') }}
+            <b>{{ suggestedOffsetMs > 0 ? '+' : '' }}{{ suggestedOffsetMs }} ms</b>
           </span>
           <button type="button" class="calib-apply" @click.stop="applySuggested">
-            应用
+            {{ t('common.apply') }}
           </button>
         </div>
       </div>
