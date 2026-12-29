@@ -398,6 +398,7 @@ export function useFlyingBirds(
     usedAssist: assist.value,
     usedAuto: autoPlay.value,
     autoHits: 0,
+    orbiterVisible: false,
   };
   sim.camera.baseFov = defaultFov.value;
 
@@ -619,6 +620,7 @@ export function useFlyingBirds(
     clearedPipeCount = 0;
     sim.stats = createJudgeStats();
     sim.snapOffset = 0;
+    sim.orbiterVisible = false;
     pendingPreInput = null;
     sim.lastCheckpoint = -1;
     sim.checkpointUses = 0;
@@ -1251,6 +1253,7 @@ export function useFlyingBirds(
     }
     refreshScoreAndGolden();
     sim.beatResults[i] = judgment;
+    sim.orbiterVisible = true;
     if (breakCombo) {
       sim.fx.combo = 0;
       combo.value = 0;
@@ -1304,6 +1307,7 @@ export function useFlyingBirds(
     refreshScoreAndGolden();
     sim.fx.combo = 0;
     combo.value = 0;
+    sim.orbiterVisible = false;
     sound.play('flap');
     const bx = width * BIRD_X_W;
     const by = (sim.bird.y - sim.camY) * height;
@@ -1325,6 +1329,7 @@ export function useFlyingBirds(
       setBeatScore(sim.nextBeat, 0);
       sim.fx.combo = 0;
       combo.value = 0;
+      sim.orbiterVisible = false;
       const bx = width * BIRD_X_W;
       const by = (sim.bird.y - sim.camY) * height;
       const birdR = height * R_H;
@@ -1460,6 +1465,7 @@ export function useFlyingBirds(
     sim.usedAssist = sim.assist;
     sim.usedAuto = sim.autoPlay;
     sim.autoHits = 0;
+    sim.orbiterVisible = false;
     sim.bird.x = width * BIRD_X_W;
     sim.bird.y = sim.level.yStart;
     sim.bird.vy = sim.level.vyStart;
@@ -1539,6 +1545,7 @@ export function useFlyingBirds(
     sim.bird.rot = 0;
     sim.camY = sim.bird.y - 0.44;
     sim.snapOffset = 0;
+    sim.orbiterVisible = false;
 
     clearedPipeCount = 0;
     for (const pipe of lv.pipes) {
@@ -1972,7 +1979,7 @@ export function useFlyingBirds(
       reducedMotion,
     );
     let orbiterInfo: { x: number; y: number; fire: boolean } | null = null;
-    if (isPlaying && sim.level && sim.nextBeat < sim.level.N) {
+    if (isPlaying && sim.orbiterVisible && sim.level && sim.nextBeat < sim.level.N) {
       const bi = sim.nextBeat;
       const beat = sim.level.beats[bi];
       const prevT = bi > 0 ? sim.level.beats[bi - 1].t : sim.level.beats[0].t - 0.5;

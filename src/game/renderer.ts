@@ -1970,7 +1970,13 @@ function drawOrbiter(
   C: ThemeColors,
 ): void {
   const lv = S.level;
-  if (!lv || S.mode === 'ready' || (S.mode === 'over' && !S.won) || S.nextBeat >= lv.N) {
+  if (
+    !lv ||
+    !S.orbiterVisible ||
+    S.mode === 'ready' ||
+    (S.mode === 'over' && !S.won) ||
+    S.nextBeat >= lv.N
+  ) {
     return;
   }
 

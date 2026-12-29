@@ -315,4 +315,5 @@ export interface SimulationState {
   usedAssist: boolean;
   usedAuto: boolean;
   autoHits: number;
+  orbiterVisible: boolean;
 }
