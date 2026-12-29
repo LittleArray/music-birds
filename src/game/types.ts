@@ -280,6 +280,7 @@ export interface SimulationState {
   golden: boolean;
   assist: boolean;
   autoPlay: boolean;
+  driftCompensation: boolean;
   /** Audio-visual sync offset (ms): shifts visual timeline relative to BGM clock. */
   offsetMs: number;
   /** Touch/keyboard input latency compensation (ms): shifts judgment relative to visual timeline. */
