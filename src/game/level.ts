@@ -127,8 +127,9 @@ export function buildLevel(
     }
   }
 
-  const lagShift = offsetMs / 1000;
-  let taps = raw.map((t) => t + lagShift);
+  // 关卡时间轴始终与原曲 BGM 严格对齐，不再把用户设备延迟校准 offsetMs 混入拍点/音效/运镜时间轴；
+  // offsetMs 仅作用于玩家手动输入的判定时刻，确保 AUTO 与打击音效在任意校准值下都精准落拍。
+  let taps = raw.slice();
   let leadShift = 0;
   if (taps.length && taps[0] < MIN_LEAD) {
     leadShift = MIN_LEAD - taps[0];
@@ -139,7 +140,7 @@ export function buildLevel(
     .filter((ev) => Number.isFinite(ev.t))
     .map((ev) => ({
       ...ev,
-      t: Math.max(0, offset + ev.t + lagShift + leadShift),
+      t: Math.max(0, offset + ev.t + leadShift),
     }))
     .sort((a, b) => a.t - b.t);
 
@@ -147,7 +148,7 @@ export function buildLevel(
     .filter((ef) => Number.isFinite(ef.t) && Number.isFinite(ef.duration) && ef.duration > 0)
     .map((ef) => ({
       ...ef,
-      t: Math.max(0, offset + ef.t + lagShift + leadShift),
+      t: Math.max(0, offset + ef.t + leadShift),
     }))
     .sort((a, b) => a.t - b.t);
 
@@ -223,7 +224,7 @@ export function buildLevel(
   }));
 
   if (Array.isArray(beatmap.hitSounds) && beatmap.hitSounds.length > 0) {
-    const timeShift = offset + lagShift + leadShift;
+    const timeShift = offset + leadShift;
     for (const sec of beatmap.hitSounds) {
       if (!sec || !sec.sound) continue;
       if (typeof sec.fromBeat === 'number' || typeof sec.toBeat === 'number') {
@@ -251,7 +252,7 @@ export function buildLevel(
   }
 
   if (Array.isArray(beatmap.beatTexts) && beatmap.beatTexts.length > 0) {
-    const timeShift = offset + lagShift + leadShift;
+    const timeShift = offset + leadShift;
     for (const bt of beatmap.beatTexts) {
       if (!bt || typeof bt.text !== 'string') continue;
       const trimmed = bt.text.trim();

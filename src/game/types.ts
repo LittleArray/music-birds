@@ -255,6 +255,10 @@ export interface ThemeColors {
   success: string;
   warning: string;
   danger: string;
+  /** Optional 3-stop signature text gradient for HUD typography (per-theme). */
+  grad1?: string;
+  grad2?: string;
+  grad3?: string;
   /** 0..1 continuous factor for Chinese New Year festive sky effects (lanterns, fireworks, warm horizon glow). */
   festive?: number;
 }
@@ -276,7 +280,10 @@ export interface SimulationState {
   golden: boolean;
   assist: boolean;
   autoPlay: boolean;
+  /** Audio-visual sync offset (ms): shifts visual timeline relative to BGM clock. */
   offsetMs: number;
+  /** Touch/keyboard input latency compensation (ms): shifts judgment relative to visual timeline. */
+  inputOffsetMs: number;
   song: number;
   acc: number;
   prepLeft: number;
