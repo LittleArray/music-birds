@@ -221,7 +221,7 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
     if (typeof obj.theme !== 'string' || !VALID_THEME_IDS.has(obj.theme)) {
       return {
         ok: false,
-        error: `theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest / newyear`,
+        error: `theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest / newyear / spring / summer / autumn / winter`,
       };
     }
     theme = obj.theme as ThemeId;
@@ -395,7 +395,7 @@ export function parseBeatmapJson(rawText: string, fallbackTitle = '自定义乐�
         if (typeof ev.theme !== 'string' || !VALID_THEME_IDS.has(ev.theme)) {
           return {
             ok: false,
-            error: `events[${i}].theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest / newyear`,
+            error: `events[${i}].theme 无效，支持：daylight / sunset / midnight / sakura / cyber / forest / newyear / spring / summer / autumn / winter`,
           };
         }
         parsedEv.theme = ev.theme as ThemeId;

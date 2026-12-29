@@ -10,7 +10,6 @@ import {
 } from '../../game/camera';
 import {
   BIRD_X_W,
-  GROUND_TILE_H,
   GROUND_TOP,
   HIT_WINDOW,
   HR_H,
@@ -93,7 +92,7 @@ export function createGameLoop(deps: GameLoopDeps) {
     sim.bird.rot = 0;
     sim.bird.wing += dt * 9;
     updateClouds(sim, width, dt, 1);
-    sim.ground = (sim.ground + height * 0.09 * dt) % (height * GROUND_TILE_H);
+    sim.ground += height * 0.09 * dt;
 
     const nextNum = Math.max(1, Math.ceil(sim.prepLeft));
     if (countdownNum.value !== nextNum) {
@@ -323,7 +322,7 @@ export function createGameLoop(deps: GameLoopDeps) {
       b.rot += (target - b.rot) * Math.min(1, dt * 12);
       b.wing += dt * 15;
     }
-    sim.ground = (sim.ground + SPEED_H * height * dt) % (height * GROUND_TILE_H);
+    sim.ground += SPEED_H * height * dt;
     updateClouds(sim, width, dt, 1);
     updateClicks(sim, dt);
 
@@ -354,7 +353,7 @@ export function createGameLoop(deps: GameLoopDeps) {
     sim.shake = Math.max(0, sim.shake - dt * 2.2);
 
     if (sim.mode === 'ready') {
-      sim.ground = (sim.ground + height * 0.15 * dt) % (height * GROUND_TILE_H);
+      sim.ground += height * 0.15 * dt;
       updateClouds(sim, width, dt, 1);
       const b = sim.bird;
       b.x = width * BIRD_X_W;

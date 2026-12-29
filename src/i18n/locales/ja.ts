@@ -164,6 +164,10 @@ export const ja: Messages = {
   'theme.cyber': 'サイバー',
   'theme.forest': '森の島',
   'theme.newyear': '新春',
+  'theme.spring': '春',
+  'theme.summer': '夏',
+  'theme.autumn': '秋',
+  'theme.winter': '冬',
 
   'hitSound.kick': 'キック',
   'hitSound.clap': 'クラップ',

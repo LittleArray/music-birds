@@ -164,6 +164,10 @@ export const en: Messages = {
   'theme.cyber': 'Cyber',
   'theme.forest': 'Forest',
   'theme.newyear': 'New Year',
+  'theme.spring': 'Spring',
+  'theme.summer': 'Summer',
+  'theme.autumn': 'Autumn',
+  'theme.winter': 'Winter',
 
   'hitSound.kick': 'Kick',
   'hitSound.clap': 'Clap',

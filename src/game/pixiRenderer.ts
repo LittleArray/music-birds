@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Texture, WebGLRenderer } from "pixi.js";
 import { getCameraTransform } from "./camera";
 import { createPixiGameplayLayer } from "./pixi/gameplayLayer";
 import { createPixiSceneryLayer } from "./pixi/sceneryLayer";
+import { createPixiSeasonPostFx } from "./pixi/seasonPostFx";
 import { createPixiSkyLayer } from "./pixi/skyLayer";
 import {
   createProceduralTextures,
@@ -174,9 +175,17 @@ export async function createPixiRenderer(
   fgCloudPool.prewarm(20, tex.fgCloud);
   const fgCloudGfx = new Graphics();
   const screenClicksGfx = new Graphics();
+  const seasonPostFx = createPixiSeasonPostFx(tex);
   const flashSprite = new Sprite(Texture.WHITE);
   const vignetteSprite = new Sprite(tex.vignette);
-  stage.addChild(fgCloudPool.container, fgCloudGfx, screenClicksGfx, flashSprite, vignetteSprite);
+  stage.addChild(
+    fgCloudPool.container,
+    fgCloudGfx,
+    seasonPostFx.container,
+    screenClicksGfx,
+    flashSprite,
+    vignetteSprite,
+  );
 
 
   const { renderSky } = createPixiSkyLayer({ tex, starPool, skyGfx });
@@ -326,11 +335,11 @@ export async function createPixiRenderer(
       renderSpeedLines(S, CI);
       renderClouds(H, S, CI);
       renderHills(H, S, CI, bounds);
-      renderPlainsScenery(H, S, CI, night, bounds);
+      renderPlainsScenery(H, S, CI, night, bounds, C.season);
 
       if (S.mode !== 'ready' && S.level) {
         renderPipes(W, H, S, CI, bounds);
-        renderGround(H, S, CI, bounds);
+        renderGround(H, S, CI, bounds, C.season);
         renderTrail(H, S, CI);
         renderWorldFx(H, S, CI);
         renderBird(W, H, S, CI, cam.chromaPx);
@@ -342,14 +351,15 @@ export async function createPixiRenderer(
         pathGfx.clear();
         pathEmblemGfx.clear();
         orbiterGfx.clear();
-        renderGround(H, S, CI, bounds);
+        renderGround(H, S, CI, bounds, C.season);
         renderTrail(H, S, CI);
         renderWorldFx(H, S, CI);
         renderBird(W, H, S, CI, cam.chromaPx);
       }
 
-      // Screen-space overlays
+      // Screen-space overlays & seasonal post-processing
       renderForegroundClouds(W, H, S, CI, night);
+      seasonPostFx.renderSeasonPostFx(W, H, S, CI, C.season);
       renderScreenClicks(H, S, CI);
 
       // Impact / milestone flash

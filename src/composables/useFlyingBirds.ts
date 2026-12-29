@@ -302,8 +302,9 @@ export function useFlyingBirds(
 
   function syncThemeColors(songTime: number, applyScripted: boolean): void {
     const base = getBaseThemeColors();
+    const allowScriptedTheme = selectedTheme.value === 'auto';
     const next =
-      applyScripted && sim.level && sim.level.events.length
+      allowScriptedTheme && applyScripted && sim.level && sim.level.events.length
         ? evaluateScriptedTheme(base, sim.level.events, songTime, runtime.reducedMotion)
         : base;
     colors = next;
