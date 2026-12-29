@@ -3,7 +3,7 @@ import type { EffectsState } from './effects';
 
 export type GameMode = 'ready' | 'prep' | 'resume' | 'play' | 'paused' | 'over';
 
-export type DeathReason = 'pipe';
+export type DeathReason = 'pipe' | 'ground';
 
 export type SfxKind =
   | 'flap'
