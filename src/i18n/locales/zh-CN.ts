@@ -162,6 +162,10 @@ export const zhCN = {
   'theme.cyber': '赛博',
   'theme.forest': '森屿',
   'theme.newyear': '新春',
+  'theme.spring': '芳春',
+  'theme.summer': '盛夏',
+  'theme.autumn': '金秋',
+  'theme.winter': '凛冬',
 
   'hitSound.kick': '底鼓',
   'hitSound.clap': '拍手',

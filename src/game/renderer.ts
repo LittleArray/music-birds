@@ -21,6 +21,7 @@ import {
   drawSpeedLines,
 } from "./render/canvasScenery";
 import { drawSky, drawSkyBackdrop } from "./render/canvasSky";
+import { drawSeasonPostFx } from "./render/canvasSeasonPostFx";
 import { getCameraWorldBounds } from "./render/shared";
 
 export {
@@ -93,6 +94,9 @@ export function drawGameFrame(
 
   // High-altitude animated foreground clouds (screen-space depth layer in front of bird)
   drawForegroundClouds(g, W, H, S, C);
+
+  // Seasonal atmospheric post-processing (petals / sunbeams / autumn leaves / snowfall + edge tints)
+  drawSeasonPostFx(g, W, H, S, C);
 
   // Screen-space pointer/touch click ripples (exact tap pixel regardless of camera zoom/tilt)
   drawClicks(g, H, S, C, true);

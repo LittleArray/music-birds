@@ -11,7 +11,7 @@ import {
 import { judgmentColor } from "../judgement";
 import { findFirstPipeIndex, pathYAt } from "../level";
 import { resolveColor, type CameraWorldBounds } from "../render/shared";
-import type { SimulationState, ThemeColors } from "../types";
+import type { SeasonId, SimulationState, ThemeColors } from "../types";
 import {
   CP_CLOUD_CX,
   CP_CLOUD_CY,
@@ -248,15 +248,17 @@ export function createPixiGameplayLayer({
     S: SimulationState,
     CI: ThemeInts,
     bounds: CameraWorldBounds,
+    season?: SeasonId,
   ): void {
     groundGfx.clear();
     const gh = H * GROUND_H;
     const groundTop = H - gh;
     const groundW = bounds.maxX - bounds.minX;
     const groundFillH = Math.max(gh, bounds.maxY - groundTop);
+    const lipH = Math.max(3, H * 0.009);
 
     groundGfx.rect(bounds.minX, groundTop, groundW, groundFillH).fill({ color: CI.border, alpha: 0.85 });
-    groundGfx.rect(bounds.minX, groundTop, groundW, Math.max(3, H * 0.009)).fill({ color: CI.success });
+    groundGfx.rect(bounds.minX, groundTop, groundW, lipH).fill({ color: CI.success });
 
     const step = H * GROUND_TILE_H;
     const off = S.ground % step;
@@ -265,6 +267,87 @@ export function createPixiGameplayLayer({
       groundGfx.moveTo(x - off, groundTop + 5).lineTo(x - off + gh * 0.75, H);
     }
     groundGfx.stroke({ width: Math.max(1, H * 0.0035), color: CI.text, alpha: 0.12 });
+
+    if (!season) return;
+
+    const firstTile = Math.floor((bounds.minX + S.ground) / step) - 1;
+    const lastTile = Math.ceil((bounds.maxX + S.ground) / step) + 1;
+
+    if (season === 'spring') {
+      // Fresh sunlit sprout band + world-locked spring wildflowers along the turf edge
+      groundGfx
+        .rect(bounds.minX, groundTop, groundW, Math.max(1.5, lipH * 0.42))
+        .fill({ color: 0xa7f3a0, alpha: 0.55 });
+      const flowerR = Math.max(2, H * 0.0046);
+      for (let ti = firstTile; ti <= lastTile; ti++) {
+        const tileX = ti * step - S.ground;
+        const hash = Math.abs(Math.sin(ti * 73.13 + 11.7));
+        const fx = tileX + (hash * 0.7 + 0.15) * step;
+        const fy = groundTop - flowerR * 0.55;
+        const mod = ((ti % 3) + 3) % 3;
+        const col = mod === 0 ? CI.accent : mod === 1 ? CI.warning : 0xffffff;
+        groundGfx.circle(fx, fy, flowerR).fill({ color: col, alpha: 0.92 });
+        groundGfx.circle(fx, fy, flowerR * 0.42).fill({ color: CI.warning, alpha: 0.9 });
+      }
+    } else if (season === 'summer') {
+      // Bright sun-drenched golden-emerald highlight along top edge + warm turf sheen
+      groundGfx
+        .rect(bounds.minX, groundTop, groundW, Math.max(2, lipH * 0.55))
+        .fill({ color: 0xfef08a, alpha: 0.45 });
+      groundGfx
+        .rect(bounds.minX, groundTop + lipH, groundW, Math.max(2, gh * 0.22))
+        .fill({ color: CI.success, alpha: 0.18 });
+    } else if (season === 'autumn') {
+      // Warm amber leaf-litter band + world-locked fallen maple & ginkgo leaves
+      groundGfx
+        .rect(bounds.minX, groundTop, groundW, Math.max(2, lipH * 0.5))
+        .fill({ color: CI.warning, alpha: 0.45 });
+      const lr = Math.max(2.6, H * 0.0062);
+      for (let ti = firstTile; ti <= lastTile; ti++) {
+        const tileX = ti * step - S.ground;
+        const lx = tileX + (Math.abs(Math.sin(ti * 91.7)) * 0.72 + 0.14) * step;
+        const ly = groundTop + lipH * 0.7 + Math.abs(Math.sin(ti * 41.3)) * gh * 0.32;
+        const mod = ((ti % 3) + 3) % 3;
+        const col = mod === 0 ? CI.accent : mod === 1 ? CI.warning : CI.danger;
+        polyBuf8[0] = lx;
+        polyBuf8[1] = ly - lr * 0.55;
+        polyBuf8[2] = lx + lr;
+        polyBuf8[3] = ly;
+        polyBuf8[4] = lx;
+        polyBuf8[5] = ly + lr * 0.55;
+        polyBuf8[6] = lx - lr;
+        polyBuf8[7] = ly;
+        groundGfx.poly(polyBuf8).fill({ color: col, alpha: 0.85 });
+      }
+    } else if (season === 'winter') {
+      // Thick scalloped snowdrift crust + world-locked icicles + twinkling frost glints
+      const snowH = Math.max(4, lipH * 1.35);
+      groundGfx.rect(bounds.minX, groundTop - 1, groundW, snowH).fill({ color: 0xffffff, alpha: 0.94 });
+      const driftR = Math.max(5, step * 0.24);
+      for (let ti = firstTile; ti <= lastTile; ti++) {
+        const tileX = ti * step - S.ground;
+        const sx = tileX + step * 0.35;
+        groundGfx
+          .ellipse(sx, groundTop + snowH * 0.55, driftR, snowH * 0.65)
+          .fill({ color: 0xffffff, alpha: 0.92 });
+        if ((((ti % 2) + 2) % 2) === 0) {
+          const icX = tileX + step * 0.74;
+          const icLen = Math.max(4, gh * (0.28 + Math.abs(Math.sin(ti * 37.9)) * 0.24));
+          triBuf6[0] = icX - 2.6;
+          triBuf6[1] = groundTop + snowH - 1;
+          triBuf6[2] = icX + 2.6;
+          triBuf6[3] = groundTop + snowH - 1;
+          triBuf6[4] = icX;
+          triBuf6[5] = groundTop + snowH + icLen;
+          groundGfx.poly(triBuf6).fill({ color: 0xdbeafe, alpha: 0.82 });
+        }
+        const glint = 0.35 + 0.65 * Math.max(0, Math.sin(S.time * 4.2 + ti * 2.7));
+        if (glint > 0.72) {
+          const gx = tileX + step * 0.52;
+          groundGfx.circle(gx, groundTop + snowH * 0.3, 1.8).fill({ color: CI.warning, alpha: glint * 0.75 });
+        }
+      }
+    }
   }
 
   function renderTrail(H: number, S: SimulationState, CI: ThemeInts): void {

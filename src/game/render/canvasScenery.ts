@@ -1,6 +1,7 @@
 import { GROUND_H } from "../constants";
 import type { SimulationState, ThemeColors } from "../types";
 import { drawRadialGlow } from "./canvasSky";
+import { drawSeasonVignette } from "./canvasSeasonVignettes";
 import { roundRect, skyNightFactor, type CameraWorldBounds } from "./shared";
 
 export function drawSpeedLines(
@@ -560,6 +561,9 @@ export function drawPlainsScenery(
       g.fillRect(x - houseW * 0.32, baseY - houseH * 0.68, winS, winS);
       g.fillRect(x + houseW * 0.08, baseY - houseH * 0.52, houseW * 0.2, houseH * 0.52);
       g.restore();
+    } else if (C.season && h >= 0.72 && h < 0.9) {
+      // --- Seasonal Character Vignettes (18% probability) ---
+      drawSeasonVignette(g, x, baseY, H, S, C, plainVis, C.season, idx + h2);
     } else if (night > 0.22 && h >= 0.72 && h < 0.9) {
       // --- Nighttime Stargazing Couple (4 distinct poses) ---
       const h3 = Math.abs(Math.sin(idx * 419.2 + 97.1) * 28411.719) % 1;

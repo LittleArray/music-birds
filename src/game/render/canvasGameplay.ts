@@ -99,6 +99,7 @@ export function drawGround(
   const groundTop = H - gh;
   const groundW = bounds.maxX - bounds.minX;
   const groundFillH = Math.max(gh, bounds.maxY - groundTop);
+  const lipH = Math.max(3, H * 0.009);
 
   g.save();
   g.fillStyle = C.border;
@@ -107,7 +108,7 @@ export function drawGround(
 
   g.globalAlpha = 1;
   g.fillStyle = C.success;
-  g.fillRect(bounds.minX, groundTop, groundW, Math.max(3, H * 0.009));
+  g.fillRect(bounds.minX, groundTop, groundW, lipH);
 
   g.globalAlpha = 0.12;
   g.strokeStyle = C.text;
@@ -121,6 +122,99 @@ export function drawGround(
     g.lineTo(x - off + gh * 0.75, H);
   }
   g.stroke();
+
+  const season = C.season;
+  if (season) {
+    const firstTile = Math.floor((bounds.minX + S.ground) / step) - 1;
+    const lastTile = Math.ceil((bounds.maxX + S.ground) / step) + 1;
+
+    if (season === 'spring') {
+      g.globalAlpha = 0.55;
+      g.fillStyle = '#a7f3a0';
+      g.fillRect(bounds.minX, groundTop, groundW, Math.max(1.5, lipH * 0.42));
+      const flowerR = Math.max(2, H * 0.0046);
+      for (let ti = firstTile; ti <= lastTile; ti++) {
+        const tileX = ti * step - S.ground;
+        const hash = Math.abs(Math.sin(ti * 73.13 + 11.7));
+        const fx = tileX + (hash * 0.7 + 0.15) * step;
+        const fy = groundTop - flowerR * 0.55;
+        const mod = ((ti % 3) + 3) % 3;
+        g.globalAlpha = 0.92;
+        g.fillStyle = mod === 0 ? C.accent : mod === 1 ? C.warning : '#ffffff';
+        g.beginPath();
+        g.arc(fx, fy, flowerR, 0, Math.PI * 2);
+        g.fill();
+        g.globalAlpha = 0.9;
+        g.fillStyle = C.warning;
+        g.beginPath();
+        g.arc(fx, fy, flowerR * 0.42, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else if (season === 'summer') {
+      g.globalAlpha = 0.45;
+      g.fillStyle = '#fef08a';
+      g.fillRect(bounds.minX, groundTop, groundW, Math.max(2, lipH * 0.55));
+      g.globalAlpha = 0.18;
+      g.fillStyle = C.success;
+      g.fillRect(bounds.minX, groundTop + lipH, groundW, Math.max(2, gh * 0.22));
+    } else if (season === 'autumn') {
+      g.globalAlpha = 0.45;
+      g.fillStyle = C.warning;
+      g.fillRect(bounds.minX, groundTop, groundW, Math.max(2, lipH * 0.5));
+      const lr = Math.max(2.6, H * 0.0062);
+      for (let ti = firstTile; ti <= lastTile; ti++) {
+        const tileX = ti * step - S.ground;
+        const lx = tileX + (Math.abs(Math.sin(ti * 91.7)) * 0.72 + 0.14) * step;
+        const ly = groundTop + lipH * 0.7 + Math.abs(Math.sin(ti * 41.3)) * gh * 0.32;
+        const mod = ((ti % 3) + 3) % 3;
+        g.globalAlpha = 0.85;
+        g.fillStyle = mod === 0 ? C.accent : mod === 1 ? C.warning : C.danger;
+        g.beginPath();
+        g.moveTo(lx, ly - lr * 0.55);
+        g.lineTo(lx + lr, ly);
+        g.lineTo(lx, ly + lr * 0.55);
+        g.lineTo(lx - lr, ly);
+        g.closePath();
+        g.fill();
+      }
+    } else if (season === 'winter') {
+      const snowH = Math.max(4, lipH * 1.35);
+      g.globalAlpha = 0.94;
+      g.fillStyle = '#ffffff';
+      g.fillRect(bounds.minX, groundTop - 1, groundW, snowH);
+      const driftR = Math.max(5, step * 0.24);
+      for (let ti = firstTile; ti <= lastTile; ti++) {
+        const tileX = ti * step - S.ground;
+        const sx = tileX + step * 0.35;
+        g.globalAlpha = 0.92;
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.ellipse(sx, groundTop + snowH * 0.55, driftR, snowH * 0.65, 0, 0, Math.PI * 2);
+        g.fill();
+        if ((((ti % 2) + 2) % 2) === 0) {
+          const icX = tileX + step * 0.74;
+          const icLen = Math.max(4, gh * (0.28 + Math.abs(Math.sin(ti * 37.9)) * 0.24));
+          g.globalAlpha = 0.82;
+          g.fillStyle = '#dbeafe';
+          g.beginPath();
+          g.moveTo(icX - 2.6, groundTop + snowH - 1);
+          g.lineTo(icX + 2.6, groundTop + snowH - 1);
+          g.lineTo(icX, groundTop + snowH + icLen);
+          g.closePath();
+          g.fill();
+        }
+        const glint = 0.35 + 0.65 * Math.max(0, Math.sin(S.time * 4.2 + ti * 2.7));
+        if (glint > 0.72) {
+          const gx = tileX + step * 0.52;
+          g.globalAlpha = glint * 0.75;
+          g.fillStyle = C.warning;
+          g.beginPath();
+          g.arc(gx, groundTop + snowH * 0.3, 1.8, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
+    }
+  }
   g.restore();
 }
 
