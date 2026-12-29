@@ -3,6 +3,7 @@ import type { Messages } from './zh-CN';
 export const ja: Messages = {
   'app.title': 'Music Birds · ミュージックバード',
   'app.canvasAria': 'Music Birds リズム飛行ゲーム画面',
+  'countdown.ready': '準備',
 
   'common.on': 'オン',
   'common.off': 'オフ',
