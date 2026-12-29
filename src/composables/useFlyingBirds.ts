@@ -1745,6 +1745,30 @@ export function useFlyingBirds(
         b.wing = 0;
       }
       b.vy = Math.min(b.vy + lv.gravity * dt, MAXFALL);
+      // 漂移补偿：仅在手动游玩且小鸟靠近辅助圈外围时，施加一个柔和指向辅助圈中心的拉力，
+      // 既防止长期微小误差累积漂移，也不妨碍玩家主动大幅度上下飞行。
+      if (!sim.autoPlay && !sim.assist) {
+        const guideY = pathYAt(lv.path, sim.song);
+        const dy = guideY - b.y;
+        const dist = Math.abs(dy);
+        const innerR = R_H * 0.5;
+        const rimR = R_H * 2.25;
+        const outerR = R_H * 3.4;
+        if (dist > innerR && dist < outerR) {
+          let strength: number;
+          if (dist <= rimR) {
+            const u = (dist - innerR) / (rimR - innerR);
+            strength = u * u;
+          } else {
+            const u = (dist - rimR) / (outerR - rimR);
+            strength = 1 - u * u;
+          }
+          const guideVy = (pathYAt(lv.path, sim.song + dt) - guideY) / dt;
+          const pullAccel = Math.sign(dy) * strength * lv.gravity * 0.42;
+          const dampAccel = clamp((guideVy - b.vy) * strength * 1.4, -0.8, 0.8);
+          b.vy = clamp(b.vy + (pullAccel + dampAccel) * dt, lv.flap * 1.35, MAXFALL);
+        }
+      }
       b.y += b.vy * dt;
     }
     if (sim.snapOffset !== 0) {
