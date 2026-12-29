@@ -1134,13 +1134,6 @@ export function useFlyingBirds(
     const acc = accuracyPercent(sim.stats);
     const assisted = sim.usedAssist || sim.assist;
     const isAutoRun = sim.usedAuto || sim.autoPlay;
-    const allPerfect =
-      !assisted &&
-      !isAutoRun &&
-      didWin &&
-      sim.stats.perfect === total &&
-      sim.stats.tooEarly === 0 &&
-      sim.stats.miss === 0;
     const newRecord = assisted || isAutoRun ? false : saveTrackRecord(prog, acc, didWin);
     const avgOffsetMs =
       !isAutoRun && sim.stats.deltaCount >= 8 ? averageOffsetMs(sim.stats) : null;
@@ -1149,7 +1142,7 @@ export function useFlyingBirds(
       score: sim.score,
       progress: prog,
       accuracy: acc,
-      rank: isAutoRun ? 'AUTO' : assisted ? 'TAS' : rankFor(acc, didWin, allPerfect),
+      rank: isAutoRun ? 'AUTO' : assisted ? 'TAS' : rankFor(sim.score),
       stats: { ...sim.stats },
       maxCombo: sim.fx.maxCombo,
       checkpointUses: sim.checkpointUses,
