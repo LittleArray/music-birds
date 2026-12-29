@@ -13,6 +13,7 @@ import {
   updateCamera,
 } from '../game/camera';
 import {
+  BEAT_SCORE_WEIGHT,
   BIRD_X_W,
   GOLDEN_SCORE_THRESHOLD,
   GROUND_TILE_H,
@@ -25,6 +26,7 @@ import {
   MAX_SCORE,
   OFFSET_MAX_MS,
   OFFSET_MIN_MS,
+  PIPE_SCORE_WEIGHT,
   PIPE_W_H,
   PREP_SECONDS,
   R_H,
@@ -353,6 +355,7 @@ export function useFlyingBirds(
     return rawSongSec - sim.inputOffsetMs / 1000;
   }
   let beatScoreSum = 0;
+  let clearedPipeCount = 0;
 
   const sim: SimulationState = {
     mode: 'ready',
@@ -612,6 +615,7 @@ export function useFlyingBirds(
     sim.beatResults = sim.level ? Array(sim.level.N).fill(null) : [];
     sim.beatScores = sim.level ? Array(sim.level.N).fill(0) : [];
     beatScoreSum = 0;
+    clearedPipeCount = 0;
     sim.stats = createJudgeStats();
     sim.snapOffset = 0;
     pendingPreInput = null;
@@ -987,8 +991,15 @@ export function useFlyingBirds(
   function computeCurrentScore(): number {
     const lv = sim.level;
     if (!lv || lv.N <= 0) return 0;
-    const effective = Math.max(0, beatScoreSum - sim.stats.tooEarly * 0.25);
-    return Math.min(MAX_SCORE, Math.round((effective / lv.N) * MAX_SCORE));
+    const effectiveBeats = Math.max(0, beatScoreSum - sim.stats.tooEarly * 0.25);
+    const beatRatio = Math.min(1, effectiveBeats / lv.N);
+    const totalPipes = lv.pipes.length;
+    if (totalPipes <= 0) {
+      return Math.min(MAX_SCORE, Math.round(beatRatio * MAX_SCORE));
+    }
+    const pipeRatio = Math.min(1, clearedPipeCount / totalPipes);
+    const combined = beatRatio * BEAT_SCORE_WEIGHT + pipeRatio * PIPE_SCORE_WEIGHT;
+    return Math.min(MAX_SCORE, Math.round(combined * MAX_SCORE));
   }
 
   function refreshScoreAndGolden(): void {
@@ -1454,6 +1465,7 @@ export function useFlyingBirds(
     sim.beatResults = Array(sim.level.N).fill(null);
     sim.beatScores = Array(sim.level.N).fill(0);
     beatScoreSum = 0;
+    clearedPipeCount = 0;
     sim.snapOffset = 0;
     pendingPreInput = null;
     sim.lastCheckpoint = -1;
@@ -1542,8 +1554,10 @@ export function useFlyingBirds(
     sim.camY = sim.bird.y - 0.44;
     sim.snapOffset = 0;
 
+    clearedPipeCount = 0;
     for (const pipe of lv.pipes) {
       pipe.cleared = pipe.t < ts - lv.gateHalf;
+      if (pipe.cleared) clearedPipeCount += 1;
       pipe.clearFlash = 0;
     }
     for (let i = k + 1; i < sim.beatResults.length; i++) {
@@ -1817,6 +1831,8 @@ export function useFlyingBirds(
         if (cx + pipeHalfPx < birdXPx - birdRadPx) {
           pipe.cleared = true;
           pipe.clearFlash = 1;
+          clearedPipeCount += 1;
+          refreshScoreAndGolden();
 
           // Pipe-clear camera & particle feedback
           const gapMidY = ((pipe.gapTop + pipe.gapBottom) * 0.5 - sim.camY) * height;
