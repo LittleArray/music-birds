@@ -356,6 +356,7 @@ export function useFlyingBirds(
   }
   let beatScoreSum = 0;
   let clearedPipeCount = 0;
+  let introFreeControl = false;
 
   const sim: SimulationState = {
     mode: 'ready',
@@ -1191,7 +1192,7 @@ export function useFlyingBirds(
     );
   }
 
-  function die(_reason: DeathReason = 'pipe'): void {
+  function die(reason: DeathReason = 'pipe'): void {
     if (sim.mode !== 'play') return;
     sim.won = false;
     won.value = false;
@@ -1212,13 +1213,13 @@ export function useFlyingBirds(
     addTrauma(sim.camera, 0.95);
     punchZoom(sim.camera, 0.78);
     punchTilt(sim.camera, (Math.random() > 0.5 ? 1 : -1) * 0.55);
-    punchKick(sim.camera, -12, 8);
+    punchKick(sim.camera, -12, reason === 'ground' ? -10 : 8);
     triggerChroma(sim.camera, 1.0);
     triggerFlash(sim.camera, 0.65, 'danger');
 
     showOverlay(
       '未通过',
-      '撞到管道',
+      reason === 'ground' ? '砸到地板' : '撞到管道',
       checkpointLabel.value ?? '再来一局',
       3,
     );
@@ -1255,17 +1256,16 @@ export function useFlyingBirds(
       combo.value = 0;
     }
 
-    // Snap bird trajectory back toward the ideal beat path only when already close to it,
-    // so off-beat free-flight uses genuine physics instead of warping through pipes.
-    const dtb = Math.max(0, sim.song - beat.t);
-    const idealY =
-      sim.song >= beat.t
-        ? beat.y + lv.flap * dtb + 0.5 * lv.gravity * dtb * dtb
-        : pathYAt(lv.path, sim.song);
-    const pathErr = sim.bird.y - idealY;
-    if (isAuto || Math.abs(pathErr) <= 0.12) {
+    // Only snap trajectory in AUTO/TAS auto-hits; in manual play keep 100% pure player physics
+    // so the engine never fights or pulls the bird down when the player flies upward.
+    if (isAuto) {
+      const dtb = Math.max(0, sim.song - beat.t);
+      const idealY =
+        sim.song >= beat.t
+          ? beat.y + lv.flap * dtb + 0.5 * lv.gravity * dtb * dtb
+          : pathYAt(lv.path, sim.song);
       sim.bird.vy = Math.min(lv.flap + lv.gravity * dtb, MAXFALL);
-      sim.snapOffset = pathErr;
+      sim.snapOffset = sim.bird.y - idealY;
     } else {
       sim.snapOffset = 0;
     }
@@ -1347,6 +1347,7 @@ export function useFlyingBirds(
 
   function judgeTap(origin: { x: number; y: number } | null): void {
     if (sim.mode !== 'play' || sim.assist || !sim.level) return;
+    introFreeControl = true;
     const lv = sim.level;
     const judgeT = getJudgeSongTime();
 
@@ -1390,24 +1391,8 @@ export function useFlyingBirds(
       return;
     }
 
-    // 2. Slightly early pre-input buffer (only when close to ideal path; off-path flaps immediately)
-    if (d < 0 && Math.abs(sim.bird.y - pathYAt(lv.path, sim.song)) <= 0.12) {
-      const prevBeat = sim.nextBeat > 0 ? lv.beats[sim.nextBeat - 1] : null;
-      const halfSpan = prevBeat ? (nb.t - prevBeat.t) * 0.5 : 0.165;
-      const preInputWindow = Math.min(0.165, Math.max(HIT_WINDOW, halfSpan));
-      if (absD <= preInputWindow) {
-        // Buffer pre-input until judgeSong enters [-HIT_WINDOW] so hit sound & judgment fire cleanly on-beat
-        const waitMs = Math.max(40, Math.ceil(((absD - HIT_WINDOW) / Math.max(0.5, sim.speed) + 0.05) * 1000));
-        pendingPreInput = {
-          origin,
-          beatIdx: sim.nextBeat,
-          expiresAtMs: performance.now() + waitMs,
-        };
-        return;
-      }
-    }
-
-    // 3. Off-beat tap: never fail — flap freely so the player can navigate through pipes
+    // 2. Off-beat tap: always flap immediately with zero input swallowing so the player
+    // has full, responsive flight control at all times.
     addClick(origin);
     beginFlap();
     sim.snapOffset = 0;
@@ -1426,6 +1411,7 @@ export function useFlyingBirds(
     sim.nextEvent = 0;
     nextAutoAudioBeat = 0;
     pendingPreInput = null;
+    introFreeControl = false;
     sim.bird.x = width * BIRD_X_W;
     sim.bird.y = sim.level.yStart;
     sim.bird.vy = sim.level.vyStart;
@@ -1743,12 +1729,13 @@ export function useFlyingBirds(
       }
     }
 
-    if (sim.nextBeat === 0 && lv.introLaunchT > 1e-6 && sim.song < lv.introLaunchT - 1e-12) {
-      // 长前奏阶段保持水平巡航，到 introLaunchT 自动起跳划出标准弧线落入第一拍
+    if (!introFreeControl && sim.nextBeat === 0 && lv.introLaunchT > 1e-6 && sim.song < lv.introLaunchT - 1e-12) {
+      // 长前奏阶段在玩家尚未操作前保持水平巡航；一旦玩家主动扇翅立即交还全部操控权
       b.vy = 0;
       b.y = lv.yStart;
     } else {
       if (
+        !introFreeControl &&
         sim.nextBeat === 0 &&
         lv.introLaunchT > 1e-6 &&
         sim.song - dt < lv.introLaunchT - 1e-12 &&
@@ -1797,8 +1784,13 @@ export function useFlyingBirds(
 
     const invincible = sim.assist || sim.autoPlay;
     if (b.y + R_H >= sim.camY + GROUND_TOP) {
-      b.y = sim.camY + GROUND_TOP - R_H;
-      b.vy = Math.min(b.vy, 0);
+      if (invincible) {
+        b.y = sim.camY + GROUND_TOP - R_H;
+        b.vy = Math.min(b.vy, 0);
+      } else {
+        die('ground');
+        return;
+      }
     }
 
     // 管道碰撞（精确圆形小鸟 vs 上下管道矩形碰撞体）与通过检测合并为单次遍历，超出当前窗口提前终止
