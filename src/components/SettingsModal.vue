@@ -17,6 +17,7 @@ defineProps<{
   muted: boolean;
   bgmVolume: number;
   sfxVolume: number;
+  defaultFov: number;
   hitSound: HitSoundPreference;
   assist: boolean;
   autoPlay: boolean;
@@ -26,6 +27,7 @@ defineProps<{
   speed: number;
   selectedTheme: 'auto' | ThemeId;
   sceneFxEnabled: boolean;
+  smartLoudness: boolean;
   activePresetId: string;
   customBeatmap: Beatmap | null;
   customAudioName: string;
@@ -45,6 +47,7 @@ const emit = defineEmits<{
   toggleSound: [];
   setBgmVolume: [vol: number];
   setSfxVolume: [vol: number];
+  setDefaultFov: [fov: number];
   setHitSound: [pref: HitSoundPreference];
   previewSfx: [];
   toggleTas: [];
@@ -58,6 +61,7 @@ const emit = defineEmits<{
   setSpeed: [speed: number];
   selectTheme: [themeId: 'auto' | ThemeId];
   toggleSceneFx: [];
+  toggleSmartLoudness: [];
   selectPreset: [presetId: string];
   importBeatmap: [rawText: string, fallbackTitle?: string];
   importAudio: [file: File];
@@ -426,6 +430,32 @@ defineExpose({
               {{ sceneFxEnabled ? '开' : '关' }}
             </button>
           </div>
+          <div class="volume-row">
+            <div class="volume-head">
+              <span class="switch-label">默认视野 (FOV)</span>
+              <span class="inline-links">
+                <span class="volume-val">{{ defaultFov }}%</span>
+                <button
+                  v-if="defaultFov !== 100"
+                  class="link-btn"
+                  type="button"
+                  @click="emit('setDefaultFov', 100)"
+                >
+                  重置
+                </button>
+              </span>
+            </div>
+            <input
+              type="range"
+              min="70"
+              max="160"
+              step="5"
+              class="volume-slider"
+              :value="defaultFov"
+              @input="emit('setDefaultFov', Number(($event.target as HTMLInputElement).value))"
+            />
+            <div class="switch-desc">数值越大视野越广（70%–160%）</div>
+          </div>
         </section>
 
         <section class="card">
@@ -475,6 +505,22 @@ defineExpose({
               @input="emit('setSfxVolume', Number(($event.target as HTMLInputElement).value))"
               @change="emit('previewSfx')"
             />
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="switch-label">智能响度均衡</div>
+              <div class="switch-desc">按原曲实时响度动态抬升拍子音效</div>
+            </div>
+            <button
+              type="button"
+              class="pill-toggle"
+              :class="{ on: smartLoudness }"
+              :aria-pressed="smartLoudness"
+              @click="emit('toggleSmartLoudness')"
+            >
+              {{ smartLoudness ? '开' : '关' }}
+            </button>
           </div>
 
           <div class="sub-block">
