@@ -25,7 +25,6 @@ import {
   MAX_SCORE,
   OFFSET_MAX_MS,
   OFFSET_MIN_MS,
-  OVERLOAD_LIMIT,
   PIPE_W_H,
   PREP_SECONDS,
   R_H,
@@ -1255,14 +1254,20 @@ export function useFlyingBirds(
       combo.value = 0;
     }
 
-    // Snap bird trajectory back toward the ideal beat path (safe for both positive & negative offsetMs)
+    // Snap bird trajectory back toward the ideal beat path only when already close to it,
+    // so off-beat free-flight uses genuine physics instead of warping through pipes.
     const dtb = Math.max(0, sim.song - beat.t);
     const idealY =
       sim.song >= beat.t
         ? beat.y + lv.flap * dtb + 0.5 * lv.gravity * dtb * dtb
         : pathYAt(lv.path, sim.song);
-    sim.bird.vy = Math.min(lv.flap + lv.gravity * dtb, MAXFALL);
-    sim.snapOffset = sim.bird.y - idealY;
+    const pathErr = sim.bird.y - idealY;
+    if (isAuto || Math.abs(pathErr) <= 0.12) {
+      sim.bird.vy = Math.min(lv.flap + lv.gravity * dtb, MAXFALL);
+      sim.snapOffset = pathErr;
+    } else {
+      sim.snapOffset = 0;
+    }
     pendingPreInput = null;
 
     if (!(isAuto && sim.autoPlay)) {
@@ -1299,27 +1304,68 @@ export function useFlyingBirds(
     sim.fx.combo = 0;
     combo.value = 0;
     sim.tooEarlyStreak += 1;
-    sound.play('tooEarly');
+    sound.play('flap');
     const bx = width * BIRD_X_W;
     const by = (sim.bird.y - sim.camY) * height;
     const birdR = height * R_H;
     spawnFloatingText(sim.fx, judgmentLabel('TOO_EARLY'), bx, by - birdR * 2.0, 'danger', 0.92);
-    addTrauma(sim.camera, 0.08);
-    if (sim.tooEarlyStreak >= OVERLOAD_LIMIT) {
-      die('overload');
+    addTrauma(sim.camera, 0.05);
+  }
+
+  function skipMissedBeats(judgeT: number): boolean {
+    const lv = sim.level;
+    if (!lv) return false;
+    while (
+      sim.nextBeat < lv.beats.length &&
+      judgeT > lv.beats[sim.nextBeat].t + HIT_WINDOW
+    ) {
+      const missedBeat = lv.beats[sim.nextBeat];
+      pendingPreInput = null;
+      recordJudgment(sim.stats, 'MISS');
+      setBeatScore(sim.nextBeat, 0);
+      sim.fx.combo = 0;
+      combo.value = 0;
+      const bx = width * BIRD_X_W;
+      const by = (sim.bird.y - sim.camY) * height;
+      const birdR = height * R_H;
+      spawnFloatingText(sim.fx, judgmentLabel('MISS'), bx, by - birdR * 2.0, 'danger', 0.92);
+      if (missedBeat.checkpoint) {
+        sim.lastCheckpoint = sim.nextBeat;
+        lastCheckpointRef.value = sim.nextBeat;
+      }
+      sim.nextBeat += 1;
+      progress.value = Math.round((sim.nextBeat / lv.N) * 100);
+      accuracy.value = accuracyPercent(sim.stats);
+      refreshScoreAndGolden();
+      if (sim.nextBeat >= lv.beats.length) {
+        win();
+        return true;
+      }
     }
+    return false;
   }
 
   function judgeTap(origin: { x: number; y: number } | null): void {
     if (sim.mode !== 'play' || sim.assist || !sim.level) return;
     const lv = sim.level;
-    const nb = lv.beats[sim.nextBeat];
-    if (!nb) return;
     const judgeT = getJudgeSongTime();
+
+    // Advance past any missed beats without failing
+    if (skipMissedBeats(judgeT)) return;
+
+    const nb = lv.beats[sim.nextBeat];
+    if (!nb) {
+      addClick(origin);
+      beginFlap();
+      sim.snapOffset = 0;
+      sound.play('flap');
+      return;
+    }
+
     const d = judgeT - nb.t;
     const absD = Math.abs(d);
 
-    // 1. Standard hit window (±95ms, calibrated by offsetMs)
+    // 1. Standard hit window (±95ms, calibrated by inputOffsetMs)
     if (absD <= HIT_WINDOW) {
       // In dense sections, if we are already past nb and clearly closer to nextBeat+1,
       // don't stay permanently shifted by 1 beat behind.
@@ -1331,6 +1377,7 @@ export function useFlyingBirds(
         Math.abs(judgeT - nextAfter.t) < absD
       ) {
         recordJudgment(sim.stats, 'MISS');
+        setBeatScore(sim.nextBeat, 0);
         sim.fx.combo = 0;
         combo.value = 0;
         sim.nextBeat += 1;
@@ -1343,8 +1390,8 @@ export function useFlyingBirds(
       return;
     }
 
-    // 2. Early tap / Pre-input buffer
-    if (d < 0) {
+    // 2. Slightly early pre-input buffer (only when close to ideal path; off-path flaps immediately)
+    if (d < 0 && Math.abs(sim.bird.y - pathYAt(lv.path, sim.song)) <= 0.12) {
       const prevBeat = sim.nextBeat > 0 ? lv.beats[sim.nextBeat - 1] : null;
       const halfSpan = prevBeat ? (nb.t - prevBeat.t) * 0.5 : 0.165;
       const preInputWindow = Math.min(0.165, Math.max(HIT_WINDOW, halfSpan));
@@ -1358,21 +1405,14 @@ export function useFlyingBirds(
         };
         return;
       }
-      if (sim.judgeMode === 'strict') {
-        addClick(origin);
-        die('extra');
-        return;
-      }
-      addClick(origin);
-      registerTooEarly();
-      return;
     }
 
-    // 3. Past hit window
+    // 3. Off-beat tap: never fail — flap freely so the player can navigate through pipes
     addClick(origin);
-    recordJudgment(sim.stats, 'MISS');
-    accuracy.value = accuracyPercent(sim.stats);
-    die('miss');
+    beginFlap();
+    sim.snapOffset = 0;
+    pendingPreInput = null;
+    registerTooEarly();
   }
 
   function beginPlayPhase(): void {
@@ -1765,12 +1805,14 @@ export function useFlyingBirds(
       }
     }
 
-    // 管道碰撞与通过检测合并为单次遍历，超出当前窗口提前终止
+    // 管道碰撞（精确圆形小鸟 vs 上下管道矩形碰撞体）与通过检测合并为单次遍历，超出当前窗口提前终止
     const birdXPx = width * BIRD_X_W;
     const pipeHalfPx = (height * PIPE_W_H) / 2;
     const birdRadPx = height * HR_H;
     const speedPx = SPEED_H * height;
-    const overlapHalfT = (PIPE_W_H / 2 + HR_H) / SPEED_H;
+    const pipeHalfW = PIPE_W_H / 2;
+    const hitR2 = HR_H * HR_H;
+    const overlapHalfT = (pipeHalfW + HR_H) / SPEED_H;
     for (let i = 0; i < lv.pipes.length; i++) {
       const pipe = lv.pipes[i];
       const dtPipe = pipe.t - song;
@@ -1779,7 +1821,11 @@ export function useFlyingBirds(
         pipe.clearFlash = Math.max(0, pipe.clearFlash - dt * 2.8);
       }
       if (!invincible && Math.abs(dtPipe) < overlapHalfT) {
-        if (b.y - HR_H < pipe.gapTop || b.y + HR_H > pipe.gapBottom) {
+        const dx = dtPipe * SPEED_H;
+        const nearX = clamp(0, dx - pipeHalfW, dx + pipeHalfW);
+        const dyTop = b.y - Math.min(b.y, pipe.gapTop);
+        const dyBot = b.y - Math.max(b.y, pipe.gapBottom);
+        if (nearX * nearX + dyTop * dyTop < hitR2 || nearX * nearX + dyBot * dyBot < hitR2) {
           die('pipe');
           return;
         }
@@ -1800,14 +1846,7 @@ export function useFlyingBirds(
     }
 
     if (!sim.assist && !sim.autoPlay) {
-      const nb = lv.beats[sim.nextBeat];
-      if (nb && song - sim.inputOffsetMs / 1000 > nb.t + HIT_WINDOW) {
-        pendingPreInput = null;
-        recordJudgment(sim.stats, 'MISS');
-        accuracy.value = accuracyPercent(sim.stats);
-        die('miss');
-        return;
-      }
+      if (skipMissedBeats(song - sim.inputOffsetMs / 1000)) return;
     }
 
     const target = clamp(b.vy / 1.7, -0.5, 1.05);
