@@ -4,6 +4,7 @@ export interface CameraState {
   zoom: number;
   zoomTarget: number;
   zoomVel: number;
+  baseFov: number;
   tilt: number;
   tiltTarget: number;
   tiltVel: number;
@@ -36,6 +37,7 @@ export function createCameraState(): CameraState {
     zoom: 1,
     zoomTarget: 1,
     zoomVel: 0,
+    baseFov: 100,
     tilt: 0,
     tiltTarget: 0,
     tiltVel: 0,
@@ -255,9 +257,11 @@ export function getCameraTransform(
   // 竖屏/窄屏（移动端）自动拉远镜头并略微前移视野，确保有足够的读谱提前量
   const viewZoom = aspect < 1.1 ? Math.max(0.56, aspect / 1.1) : 1;
   const aheadShiftX = viewZoom < 1 ? -(1 - viewZoom) * width * 0.34 : 0;
+  const baseFov = Number.isFinite(cam.baseFov) ? Math.max(70, Math.min(160, cam.baseFov)) : 100;
+  const fovZoom = 100 / baseFov;
 
   return {
-    zoom: cam.zoom * cam.scriptZoom * viewZoom,
+    zoom: Math.max(0.28, cam.zoom * cam.scriptZoom * viewZoom * fovZoom),
     tilt: cam.tilt + (cam.scriptRotateDeg * Math.PI) / 180 + shakeRot,
     tx: cam.panX + cam.scriptPanX * height + cam.kickX + shakeX + aheadShiftX,
     ty: cam.panY + cam.scriptPanY * height + cam.kickY + shakeY,
