@@ -185,6 +185,7 @@ function parseColorToRgb(color: string): RGB {
     }
   }
 
+  if (rgbCache.size >= 256) rgbCache.clear();
   rgbCache.set(color, rgb);
   return rgb;
 }
