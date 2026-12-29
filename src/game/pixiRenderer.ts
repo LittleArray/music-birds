@@ -1827,7 +1827,15 @@ export async function createPixiRenderer(
   function renderOrbiter(W: number, H: number, S: SimulationState, CI: ThemeInts): void {
     orbiterGfx.clear();
     const lv = S.level;
-    if (!lv || S.mode === 'ready' || (S.mode === 'over' && !S.won) || S.nextBeat >= lv.N) return;
+    if (
+      !lv ||
+      !S.orbiterVisible ||
+      S.mode === 'ready' ||
+      (S.mode === 'over' && !S.won) ||
+      S.nextBeat >= lv.N
+    ) {
+      return;
+    }
 
     const i = S.nextBeat;
     const beat = lv.beats[i];
