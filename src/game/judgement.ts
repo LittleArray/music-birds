@@ -1,4 +1,4 @@
-import { GREAT_WINDOW, PERFECT_WINDOW } from './constants';
+import { GREAT_WINDOW, MAX_SCORE, PERFECT_WINDOW } from './constants';
 import type { AnyJudgment, HitJudgment, JudgeStats, ResultSummary } from './types';
 
 export const ACC_WEIGHTS: Record<AnyJudgment, number> = {
@@ -78,16 +78,12 @@ export function accuracyPercent(stats: JudgeStats): number {
   return Math.round((stats.accSum / stats.accCount) * 10000) / 100;
 }
 
-export function rankFor(
-  acc: number,
-  won: boolean,
-  allPerfect: boolean,
-): ResultSummary['rank'] {
-  if (won && allPerfect) return 'P';
-  if (acc >= 98) return 'S';
-  if (acc >= 94) return 'A';
-  if (acc >= 85) return 'B';
-  if (acc >= 70) return 'C';
+export function rankFor(score: number): ResultSummary['rank'] {
+  if (score >= MAX_SCORE) return 'P';
+  if (score >= 9500) return 'S';
+  if (score >= 8500) return 'A';
+  if (score >= 7000) return 'B';
+  if (score >= 5500) return 'C';
   return 'D';
 }
 
