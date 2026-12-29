@@ -21,6 +21,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#2f9e5f',
       warning: '#e59a1a',
       danger: '#d64545',
+      grad1: '#1e3a8a',
+      grad2: '#2f6fed',
+      grad3: '#0ea5e9',
     },
   },
   {
@@ -37,6 +40,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#2b8a78',
       warning: '#f5a623',
       danger: '#d93848',
+      grad1: '#f59e0b',
+      grad2: '#eb5a28',
+      grad3: '#c81e4b',
     },
   },
   {
@@ -53,6 +59,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#22d3a6',
       warning: '#fbbf24',
       danger: '#fb7185',
+      grad1: '#f8fafc',
+      grad2: '#38bdf8',
+      grad3: '#22d3a6',
     },
   },
   {
@@ -69,6 +78,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#4ea87a',
       warning: '#f59e42',
       danger: '#d93654',
+      grad1: '#9d174d',
+      grad2: '#e14b86',
+      grad3: '#f472b6',
     },
   },
   {
@@ -85,6 +97,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#00e5ff',
       warning: '#ffe600',
       danger: '#ff3b5c',
+      grad1: '#00e5ff',
+      grad2: '#c084fc',
+      grad3: '#ff2e97',
     },
   },
   {
@@ -101,6 +116,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#2b6e63',
       warning: '#d9921c',
       danger: '#c94a3c',
+      grad1: '#14532d',
+      grad2: '#1f8a5b',
+      grad3: '#0d9488',
     },
   },
   {
@@ -117,6 +135,9 @@ export const THEME_PRESETS: ThemePreset[] = [
       success: '#f5c542',
       warning: '#ff9e3d',
       danger: '#ff4d6d',
+      grad1: '#fff5d6',
+      grad2: '#f5c542',
+      grad3: '#e53935',
       festive: 1,
     },
   },
@@ -196,6 +217,9 @@ export function lerpThemeColors(a: ThemeColors, b: ThemeColors, k: number): Them
     success: lerpColor(a.success, b.success, k),
     warning: lerpColor(a.warning, b.warning, k),
     danger: lerpColor(a.danger, b.danger, k),
+    grad1: lerpColor(a.grad1 ?? a.text, b.grad1 ?? b.text, k),
+    grad2: lerpColor(a.grad2 ?? a.accent, b.grad2 ?? b.accent, k),
+    grad3: lerpColor(a.grad3 ?? a.success, b.grad3 ?? b.success, k),
     ...(festive > 0.001 ? { festive } : {}),
   };
 }
@@ -254,4 +278,7 @@ export function applyThemeCssVars(el: HTMLElement | null, c: ThemeColors): void 
   s.setProperty('--dsh-success', c.success);
   s.setProperty('--dsh-warning', c.warning);
   s.setProperty('--dsh-danger', c.danger);
+  s.setProperty('--dsh-grad-1', c.grad1 ?? c.text);
+  s.setProperty('--dsh-grad-2', c.grad2 ?? c.accent);
+  s.setProperty('--dsh-grad-3', c.grad3 ?? c.success);
 }

@@ -21,6 +21,7 @@ defineProps<{
   assist: boolean;
   autoPlay: boolean;
   offsetMs: number;
+  inputOffsetMs: number;
   judgeMode: JudgeMode;
   speed: number;
   selectedTheme: 'auto' | ThemeId;
@@ -50,6 +51,8 @@ const emit = defineEmits<{
   toggleAutoPlay: [];
   adjustOffset: [delta: number];
   setOffset: [value: number];
+  adjustInputOffset: [delta: number];
+  setInputOffset: [value: number];
   resetOffset: [];
   setJudgeMode: [mode: JudgeMode];
   setSpeed: [speed: number];
@@ -581,8 +584,11 @@ defineExpose({
           </div>
           <OffsetControls
             :offset-ms="offsetMs"
+            :input-offset-ms="inputOffsetMs"
             @adjust="(delta) => emit('adjustOffset', delta)"
             @set-offset="(val) => emit('setOffset', val)"
+            @adjust-input="(delta) => emit('adjustInputOffset', delta)"
+            @set-input-offset="(val) => emit('setInputOffset', val)"
             @beat-tick="emit('previewSfx')"
           />
         </section>

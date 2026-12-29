@@ -162,7 +162,9 @@ const EMBER_SPECS = [
       />
     </div>
     <div class="score-wrap">
-      <div v-if="title" class="track-title" :title="title">{{ title }}</div>
+      <div v-if="title" class="track-title" :title="title">
+        <span class="gradient-label">{{ title }}</span>
+      </div>
       <div
         class="score-stage"
         :class="[`tier-${comboTier}`, { pop: scorePopping }]"
@@ -194,41 +196,47 @@ const EMBER_SPECS = [
         <span v-if="speed !== 1" class="speed-badge">×{{ speed }}</span>
       </div>
       <div v-if="combo >= 2" class="combo" :class="`tier-${comboTier}`">
-        {{ combo }} COMBO
+        <span class="combo-text">{{ combo }} COMBO</span>
       </div>
     </div>
 
-    <!-- 实时早晚判定条 -->
-    <div v-if="recentDeltas.length > 0" class="timing-meter" aria-hidden="true">
-      <div class="meter-labels">
-        <span>EARLY</span>
-        <span v-if="timingReadout" class="meter-readout" :class="timingReadout.tone">
-          {{ timingReadout.text }}
-        </span>
-        <span>LATE</span>
+    <!-- 底部 HUD：实时早晚判定条 + 移动端歌曲名称 -->
+    <div class="bottom-hud">
+      <div v-if="recentDeltas.length > 0" class="timing-meter" aria-hidden="true">
+        <div class="meter-labels">
+          <span>EARLY</span>
+          <span v-if="timingReadout" class="meter-readout" :class="timingReadout.tone">
+            {{ timingReadout.text }}
+          </span>
+          <span>LATE</span>
+        </div>
+        <div class="meter-bar">
+          <div
+            class="meter-zone great"
+            :style="{ left: `${50 - GREAT_PCT / 2}%`, width: `${GREAT_PCT}%` }"
+          />
+          <div
+            class="meter-zone perfect"
+            :style="{ left: `${50 - PERFECT_PCT / 2}%`, width: `${PERFECT_PCT}%` }"
+          />
+          <div class="meter-center" />
+          <div
+            v-for="(tick, idx) in recentTicks"
+            :key="idx"
+            class="meter-tick"
+            :class="[tick.tone, { latest: tick.isLatest }]"
+            :style="{ left: `${tick.pct}%`, opacity: tick.opacity }"
+          />
+          <div
+            v-if="avgDeltaMs !== null"
+            class="meter-avg"
+            :style="{ left: `${avgPct}%` }"
+          />
+        </div>
       </div>
-      <div class="meter-bar">
-        <div
-          class="meter-zone great"
-          :style="{ left: `${50 - GREAT_PCT / 2}%`, width: `${GREAT_PCT}%` }"
-        />
-        <div
-          class="meter-zone perfect"
-          :style="{ left: `${50 - PERFECT_PCT / 2}%`, width: `${PERFECT_PCT}%` }"
-        />
-        <div class="meter-center" />
-        <div
-          v-for="(tick, idx) in recentTicks"
-          :key="idx"
-          class="meter-tick"
-          :class="[tick.tone, { latest: tick.isLatest }]"
-          :style="{ left: `${tick.pct}%`, opacity: tick.opacity }"
-        />
-        <div
-          v-if="avgDeltaMs !== null"
-          class="meter-avg"
-          :style="{ left: `${avgPct}%` }"
-        />
+
+      <div v-if="title" class="track-title-mobile" :title="title">
+        <span class="gradient-label">{{ title }}</span>
       </div>
     </div>
   </div>
@@ -268,7 +276,7 @@ const EMBER_SPECS = [
 
 .score-wrap {
   position: absolute;
-  top: 12px;
+  top: max(22px, calc(env(safe-area-inset-top, 0px) + 18px));
   left: 0;
   right: 0;
   display: flex;
@@ -291,6 +299,24 @@ const EMBER_SPECS = [
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.gradient-label {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  background: linear-gradient(
+    90deg,
+    var(--dsh-grad-1, var(--dsh-text, #111)) 0%,
+    var(--dsh-grad-2, var(--dsh-accent, #2f6fed)) 52%,
+    var(--dsh-grad-3, var(--dsh-success, #2f9e5f)) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 .fx-defs {
@@ -320,27 +346,47 @@ const EMBER_SPECS = [
   font: 700 44px / 1 var(--dsh-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
-  color: var(--dsh-text, #111);
-  -webkit-text-stroke: 2px var(--dsh-surface, #fff);
-  paint-order: stroke fill;
-  transition: filter 0.25s ease, color 0.25s ease;
+  background: linear-gradient(
+    180deg,
+    var(--dsh-grad-1, var(--dsh-text, #111)) 10%,
+    var(--dsh-grad-2, var(--dsh-accent, #2f6fed)) 60%,
+    var(--dsh-grad-3, var(--dsh-success, #2f9e5f)) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 var(--dsh-surface, #fff)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.24));
+  transition: filter 0.25s ease;
 }
 
 .score-stage.tier-1 .score {
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--dsh-accent, #2f6fed) 55%, transparent));
+  background: linear-gradient(
+    180deg,
+    var(--dsh-grad-1, var(--dsh-text, #111)) 4%,
+    var(--dsh-grad-2, var(--dsh-accent, #2f6fed)) 52%,
+    var(--dsh-grad-3, var(--dsh-success, #2f9e5f)) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  filter:
+    drop-shadow(0 1px 0 var(--dsh-surface, #fff))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--dsh-accent, #2f6fed) 55%, transparent));
 }
 
 .score-stage.tier-2 .score {
-  color: #ff9c24;
-  -webkit-text-stroke: 2px color-mix(in srgb, #3a1400 72%, var(--dsh-surface, #fff));
+  background: linear-gradient(180deg, #fff4b8 0%, #ffb347 52%, #ff6a00 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
   filter:
     drop-shadow(0 0 8px rgba(255, 136, 20, 0.78))
     drop-shadow(0 -2px 14px rgba(255, 72, 16, 0.52));
 }
 
 .score-stage.tier-3 .score {
-  color: #ffe27a;
-  -webkit-text-stroke: 2px color-mix(in srgb, #521000 78%, var(--dsh-surface, #fff));
+  background: linear-gradient(180deg, #ffffff 0%, #ffe680 38%, #ff8c1a 76%, #ff3b5c 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
   filter:
     drop-shadow(0 0 10px rgba(255, 196, 48, 0.92))
     drop-shadow(0 -3px 18px rgba(255, 68, 24, 0.78))
@@ -415,7 +461,7 @@ const EMBER_SPECS = [
 
 @media (max-width: 640px) {
   .score-wrap {
-    top: 10px;
+    top: max(26px, calc(env(safe-area-inset-top, 0px) + 22px));
   }
 
   .track-title {
@@ -488,8 +534,17 @@ const EMBER_SPECS = [
 .besthud {
   margin-top: 6px;
   font-size: 12px;
-  font-weight: 600;
-  color: var(--dsh-text-2, #555);
+  font-weight: 700;
+  background: linear-gradient(
+    90deg,
+    var(--dsh-text-2, #555) 0%,
+    var(--dsh-grad-2, var(--dsh-accent, #2f6fed)) 50%,
+    var(--dsh-text-2, #555) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
 }
 
 .meta-line {
@@ -516,11 +571,34 @@ const EMBER_SPECS = [
   padding: 2px 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--dsh-accent, #2f6fed) 14%, transparent);
-  color: var(--dsh-accent, #2f6fed);
   font: 800 12px / 1.4 var(--dsh-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
   animation: combo-bounce 0.2s cubic-bezier(0.22, 1.5, 0.36, 1);
+}
+
+.combo-text {
+  background: linear-gradient(
+    90deg,
+    var(--dsh-grad-2, var(--dsh-accent, #2f6fed)) 0%,
+    var(--dsh-grad-3, var(--dsh-success, #2f9e5f)) 100%
+  );
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.combo.tier-2 .combo-text {
+  background: linear-gradient(90deg, #ffe27a 0%, #ff8814 55%, #ff4418 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+.combo.tier-3 .combo-text {
+  background: linear-gradient(90deg, #ffffff 0%, #ffd84d 42%, #ff5c1a 78%, #ff2a5c 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
 }
 
 @keyframes score-pop {
@@ -541,17 +619,49 @@ const EMBER_SPECS = [
   }
 }
 
-.timing-meter {
+.bottom-hud {
   position: absolute;
   left: 50%;
-  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  bottom: max(14px, env(safe-area-inset-bottom, 14px));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(88vw, 340px);
+}
+
+.timing-meter {
   width: min(76vw, 270px);
   padding: 6px 10px 8px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--dsh-surface, #fff) 78%, transparent);
   backdrop-filter: blur(4px);
   border: 1px solid color-mix(in srgb, var(--dsh-border, #e5e5e5) 75%, transparent);
+}
+
+.track-title-mobile {
+  display: none;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsh-surface, #fff) 68%, transparent);
+  backdrop-filter: blur(4px);
+  border: 1px solid color-mix(in srgb, var(--dsh-border, #e5e5e5) 65%, transparent);
+  color: var(--dsh-text-2, #555);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .track-title-mobile {
+    display: block;
+  }
 }
 
 .meter-labels {

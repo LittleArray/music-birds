@@ -46,6 +46,8 @@ export const GOLDEN_SCORE_THRESHOLD = 2500;
 export const OFFSET_STEP_MS = 5;
 export const OFFSET_MIN_MS = -300;
 export const OFFSET_MAX_MS = 300;
+export const INPUT_OFFSET_MIN_MS = -200;
+export const INPUT_OFFSET_MAX_MS = 200;
 
 export const OVERLOAD_LIMIT = 3;
 export const CHECKPOINT_EVERY = 32;
