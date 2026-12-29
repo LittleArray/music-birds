@@ -589,7 +589,7 @@ defineExpose({
                 @click="emit('setJudgeMode', 'lenient')"
               >
                 <b>宽松</b>
-                <span>连错 3 次失败</span>
+                <span>自动顺延相邻拍</span>
               </button>
               <button
                 type="button"
@@ -598,7 +598,7 @@ defineExpose({
                 @click="emit('setJudgeMode', 'strict')"
               >
                 <b>严格</b>
-                <span>拍外即失败</span>
+                <span>严格按序计分</span>
               </button>
             </div>
           </div>
