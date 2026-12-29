@@ -42,6 +42,8 @@ export const DEFAULT_BEATMAP: Beatmap = {
 };
 
 export const MAX_SCORE = 10000;
+export const BEAT_SCORE_WEIGHT = 0.4;
+export const PIPE_SCORE_WEIGHT = 0.6;
 export const GOLDEN_SCORE_THRESHOLD = 2500;
 export const OFFSET_STEP_MS = 5;
 export const OFFSET_MIN_MS = -300;
