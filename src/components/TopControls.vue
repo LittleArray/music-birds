@@ -79,7 +79,7 @@ const emit = defineEmits<{
 <style scoped>
 .right-controls {
   position: absolute;
-  top: 12px;
+  top: max(18px, calc(env(safe-area-inset-top, 0px) + 16px));
   right: 12px;
   z-index: 3;
   display: flex;
@@ -114,9 +114,10 @@ const emit = defineEmits<{
 
 .left-controls {
   position: absolute;
-  top: 12px;
+  top: max(18px, calc(env(safe-area-inset-top, 0px) + 16px));
   left: 12px;
   z-index: 3;
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 6px;

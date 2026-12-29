@@ -26,6 +26,7 @@ const {
   assist,
   autoPlay,
   offsetMs,
+  inputOffsetMs,
   judgeMode,
   speed,
   accuracy,
@@ -68,6 +69,8 @@ const {
   restartGame,
   adjustOffset,
   setOffsetMs,
+  adjustInputOffset,
+  setInputOffsetMs,
   resetOffset,
   applySuggestedOffset,
   setJudgeMode,
@@ -146,7 +149,7 @@ function handleReplaceTrackBeatmap(
       :results="results"
       :checkpoint-label="checkpointLabel"
       :record="trackRecord"
-      :offset-ms="offsetMs"
+      :offset-ms="inputOffsetMs"
       @start="handleStartButtonClick"
       @continue="continueFromCheckpoint"
       @restart="restartGame"
@@ -168,6 +171,7 @@ function handleReplaceTrackBeatmap(
       :assist="assist"
       :auto-play="autoPlay"
       :offset-ms="offsetMs"
+      :input-offset-ms="inputOffsetMs"
       :judge-mode="judgeMode"
       :speed="speed"
       :selected-theme="selectedTheme"
@@ -188,6 +192,8 @@ function handleReplaceTrackBeatmap(
       @toggle-auto-play="toggleAutoPlay"
       @adjust-offset="adjustOffset"
       @set-offset="setOffsetMs"
+      @adjust-input-offset="adjustInputOffset"
+      @set-input-offset="setInputOffsetMs"
       @reset-offset="resetOffset"
       @set-judge-mode="setJudgeMode"
       @set-speed="setSpeed"

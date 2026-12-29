@@ -1,23 +1,36 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
-import { OFFSET_MAX_MS, OFFSET_MIN_MS, OFFSET_STEP_MS } from '../game/constants';
+import {
+  INPUT_OFFSET_MAX_MS,
+  INPUT_OFFSET_MIN_MS,
+  OFFSET_MAX_MS,
+  OFFSET_MIN_MS,
+  OFFSET_STEP_MS,
+} from '../game/constants';
 
 const props = defineProps<{
   offsetMs: number;
+  inputOffsetMs: number;
 }>();
 
 const emit = defineEmits<{
   adjust: [delta: number];
   setOffset: [value: number];
+  adjustInput: [delta: number];
+  setInputOffset: [value: number];
   beatTick: [];
 }>();
 
 const formattedOffset = computed(
   () => `${props.offsetMs > 0 ? '+' : ''}${props.offsetMs} ms`,
 );
+const formattedInputOffset = computed(
+  () => `${props.inputOffsetMs > 0 ? '+' : ''}${props.inputOffsetMs} ms`,
+);
 
-// ---------- 120 BPM 实时听拍校准 ----------
-const BEAT_MS = 500;
+// ---------- 90 BPM 实时听拍校准（666.7ms/拍，覆盖 ±300ms 全量程不回绕） ----------
+const BEAT_MS = 666.6667;
+const CALIB_BPM = 90;
 const calibrating = ref(false);
 const pulseOn = ref(false);
 const samples = ref<number[]>([]);
@@ -25,30 +38,37 @@ const lastDelta = ref<number | null>(null);
 
 let startTime = 0;
 let nextBeatIdx = 0;
-let timerId = 0;
+let rafId = 0;
 let pulseTimer = 0;
+let lastTapTime = 0;
+/** 最近几次真实发出节拍声的时间戳（消除 setTimeout / 掉帧漂移） */
+let actualBeatTimes: number[] = [];
 
 const avgSampleMs = computed(() => {
-  if (!samples.value.length) return null;
-  const sum = samples.value.reduce((a, b) => a + b, 0);
-  return Math.round(sum / samples.value.length);
+  const list = samples.value;
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => a - b);
+  // 样本 >= 5 时剔除最高与最低离群点再取中位/均值，防止单次误触拉飞结果
+  const core = sorted.length >= 5 ? sorted.slice(1, -1) : sorted;
+  const sum = core.reduce((a, b) => a + b, 0);
+  return Math.round(sum / core.length);
 });
 
 const suggestedOffsetMs = computed(() => {
   if (avgSampleMs.value === null) return null;
   const snapped = Math.round(avgSampleMs.value / OFFSET_STEP_MS) * OFFSET_STEP_MS;
-  return Math.max(OFFSET_MIN_MS, Math.min(OFFSET_MAX_MS, snapped));
+  return Math.max(INPUT_OFFSET_MIN_MS, Math.min(INPUT_OFFSET_MAX_MS, snapped));
 });
 
 const lastDeltaText = computed(() => {
-  if (lastDelta.value === null) return '跟拍点击或按空格';
+  if (lastDelta.value === null) return '先听 2 拍再跟拍点击或按空格';
   const sign = lastDelta.value > 0 ? '+' : '';
   return `${sign}${lastDelta.value} ms`;
 });
 
 function calibDeltaToPct(ms: number): number {
-  const clamped = Math.max(-150, Math.min(150, ms));
-  return 50 + (clamped / 150) * 50;
+  const clamped = Math.max(-200, Math.min(200, ms));
+  return 50 + (clamped / 200) * 50;
 }
 
 const lastDeltaClass = computed(() => {
@@ -59,7 +79,11 @@ const lastDeltaClass = computed(() => {
   return 'bad';
 });
 
-function triggerBeatVisual(): void {
+function triggerBeatVisual(now: number): void {
+  actualBeatTimes.push(now);
+  if (actualBeatTimes.length > 6) {
+    actualBeatTimes.shift();
+  }
   pulseOn.value = true;
   emit('beatTick');
   window.clearTimeout(pulseTimer);
@@ -68,29 +92,43 @@ function triggerBeatVisual(): void {
   }, 140);
 }
 
-function scheduleNextBeat(): void {
+function tickCalibration(): void {
   if (!calibrating.value) return;
+  const now = performance.now();
   const targetTime = startTime + nextBeatIdx * BEAT_MS;
-  const delay = Math.max(0, targetTime - performance.now());
-  timerId = window.setTimeout(() => {
-    if (!calibrating.value) return;
+  if (now >= targetTime - 2) {
     nextBeatIdx += 1;
     // Skip missed beats if the tab briefly stalled, never double-fire the same beat
-    const now = performance.now();
     while (startTime + nextBeatIdx * BEAT_MS <= now + 20) {
       nextBeatIdx += 1;
     }
-    triggerBeatVisual();
-    scheduleNextBeat();
-  }, delay);
+    triggerBeatVisual(now);
+  }
+  rafId = window.requestAnimationFrame(tickCalibration);
 }
 
 function recordTap(): void {
-  if (!calibrating.value) return;
-  const elapsed = performance.now() - startTime;
-  const nearestBeat = Math.round(elapsed / BEAT_MS);
-  const delta = Math.round(elapsed - nearestBeat * BEAT_MS);
-  if (Math.abs(delta) > BEAT_MS / 2) return;
+  if (!calibrating.value || !actualBeatTimes.length) return;
+  const now = performance.now();
+  // 防抖：同一拍内重复误触直接忽略
+  if (now - lastTapTime < BEAT_MS * 0.45) return;
+  lastTapTime = now;
+
+  // 相对最近一次「真实发声时刻」及下一拍预计发声时刻取最近距离，彻底消除定时器漂移
+  const lastActual = actualBeatTimes[actualBeatTimes.length - 1];
+  const nextExpected = startTime + nextBeatIdx * BEAT_MS;
+  let bestDelta = now - lastActual;
+  for (let i = 0; i < actualBeatTimes.length - 1; i++) {
+    const d = now - actualBeatTimes[i];
+    if (Math.abs(d) < Math.abs(bestDelta)) bestDelta = d;
+  }
+  const dNext = now - nextExpected;
+  if (Math.abs(dNext) < Math.abs(bestDelta)) {
+    bestDelta = dNext;
+  }
+
+  const delta = Math.round(bestDelta);
+  if (Math.abs(delta) > OFFSET_MAX_MS) return;
   lastDelta.value = delta;
   samples.value = [...samples.value.slice(-7), delta];
 }
@@ -108,17 +146,20 @@ function startCalibration(): void {
   calibrating.value = true;
   samples.value = [];
   lastDelta.value = null;
+  actualBeatTimes = [];
+  lastTapTime = 0;
   startTime = performance.now();
   nextBeatIdx = 1;
-  triggerBeatVisual();
-  scheduleNextBeat();
+  triggerBeatVisual(startTime);
+  rafId = window.requestAnimationFrame(tickCalibration);
   window.addEventListener('keydown', onCalibKeyDown, true);
 }
 
 function stopCalibration(): void {
   calibrating.value = false;
   pulseOn.value = false;
-  window.clearTimeout(timerId);
+  if (rafId) window.cancelAnimationFrame(rafId);
+  rafId = 0;
   window.clearTimeout(pulseTimer);
   window.removeEventListener('keydown', onCalibKeyDown, true);
 }
@@ -130,7 +171,7 @@ function toggleCalibration(): void {
 
 function applySuggested(): void {
   if (suggestedOffsetMs.value === null) return;
-  emit('setOffset', suggestedOffsetMs.value);
+  emit('setInputOffset', suggestedOffsetMs.value);
   stopCalibration();
 }
 
@@ -141,43 +182,86 @@ onUnmounted(() => {
 
 <template>
   <div class="offsets">
-    <div class="offrow">
-      <button
-        class="offbtn"
-        type="button"
-        aria-label="偏移减 5 毫秒"
-        @click.stop="emit('adjust', -OFFSET_STEP_MS)"
-      >
-        −
-      </button>
-      <span class="offval" aria-live="polite">{{ formattedOffset }}</span>
-      <button
-        class="offbtn"
-        type="button"
-        aria-label="偏移加 5 毫秒"
-        @click.stop="emit('adjust', OFFSET_STEP_MS)"
-      >
-        +
-      </button>
+    <div class="offset-group">
+      <div class="offset-label-row">
+        <span class="offset-name">触控延迟</span>
+        <span class="offset-sub">移动端优先调此项 · 输入补偿</span>
+      </div>
+      <div class="offrow">
+        <button
+          class="offbtn"
+          type="button"
+          aria-label="触控延迟减 5 毫秒"
+          @click.stop="emit('adjustInput', -OFFSET_STEP_MS)"
+        >
+          −
+        </button>
+        <span class="offval" aria-live="polite">{{ formattedInputOffset }}</span>
+        <button
+          class="offbtn"
+          type="button"
+          aria-label="触控延迟加 5 毫秒"
+          @click.stop="emit('adjustInput', OFFSET_STEP_MS)"
+        >
+          +
+        </button>
+      </div>
+
+      <input
+        type="range"
+        class="off-slider"
+        :min="INPUT_OFFSET_MIN_MS"
+        :max="INPUT_OFFSET_MAX_MS"
+        :step="OFFSET_STEP_MS"
+        :value="inputOffsetMs"
+        aria-label="触控延迟滑块"
+        @input="emit('setInputOffset', Number(($event.target as HTMLInputElement).value))"
+      />
+      <div class="offhint">判定偏早调 <b>−</b> · 判定偏晚调 <b>+</b></div>
     </div>
 
-    <input
-      type="range"
-      class="off-slider"
-      :min="OFFSET_MIN_MS"
-      :max="OFFSET_MAX_MS"
-      :step="OFFSET_STEP_MS"
-      :value="offsetMs"
-      aria-label="全局判定偏移滑块"
-      @input="emit('setOffset', Number(($event.target as HTMLInputElement).value))"
-    />
+    <div class="offset-group">
+      <div class="offset-label-row">
+        <span class="offset-name">音频响应延迟</span>
+        <span class="offset-sub">一般保持 0 · 蓝牙耳机调 +</span>
+      </div>
+      <div class="offrow">
+        <button
+          class="offbtn"
+          type="button"
+          aria-label="音频延迟减 5 毫秒"
+          @click.stop="emit('adjust', -OFFSET_STEP_MS)"
+        >
+          −
+        </button>
+        <span class="offval" aria-live="polite">{{ formattedOffset }}</span>
+        <button
+          class="offbtn"
+          type="button"
+          aria-label="音频延迟加 5 毫秒"
+          @click.stop="emit('adjust', OFFSET_STEP_MS)"
+        >
+          +
+        </button>
+      </div>
 
-    <div class="offhint">偏早往 <b>−</b> · 偏晚往 <b>+</b></div>
+      <input
+        type="range"
+        class="off-slider"
+        :min="OFFSET_MIN_MS"
+        :max="OFFSET_MAX_MS"
+        :step="OFFSET_STEP_MS"
+        :value="offsetMs"
+        aria-label="音频响应延迟滑块"
+        @input="emit('setOffset', Number(($event.target as HTMLInputElement).value))"
+      />
+      <div class="offhint">蓝牙/外放延迟调 <b>+</b> · 画面偏慢调 <b>−</b></div>
+    </div>
 
     <!-- 实时听拍校准器 -->
     <div class="calib-box">
       <div class="calib-head">
-        <span class="calib-title">听拍校准 · 120 BPM</span>
+        <span class="calib-title">听拍校准 · {{ CALIB_BPM }} BPM</span>
         <button type="button" class="calib-toggle" @click.stop="toggleCalibration">
           {{ calibrating ? '停止' : '开始' }}
         </button>
@@ -220,7 +304,7 @@ onUnmounted(() => {
 
         <div v-if="samples.length >= 4 && suggestedOffsetMs !== null" class="calib-result">
           <span>
-            建议 <b>{{ suggestedOffsetMs > 0 ? '+' : '' }}{{ suggestedOffsetMs }} ms</b>
+            建议触控延迟 <b>{{ suggestedOffsetMs > 0 ? '+' : '' }}{{ suggestedOffsetMs }} ms</b>
           </span>
           <button type="button" class="calib-apply" @click.stop="applySuggested">
             应用
@@ -234,6 +318,32 @@ onUnmounted(() => {
 <style scoped>
 .offsets {
   padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.offset-group {
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--dsh-border, #e5e5e5) 70%, transparent);
+}
+
+.offset-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.offset-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dsh-text, #111);
+}
+
+.offset-sub {
+  font-size: 11px;
+  color: var(--dsh-text-2, #666);
 }
 
 .offrow {
