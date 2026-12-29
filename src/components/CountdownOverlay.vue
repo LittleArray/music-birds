@@ -1,13 +1,17 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n';
+
 defineProps<{
   visible: boolean;
   count: number;
 }>();
+
+const { t } = useI18n();
 </script>
 
 <template>
   <div class="countdown" :class="{ show: visible }" role="status" aria-live="polite">
-    <small>准备</small>
+    <small>{{ t('countdown.ready') }}</small>
     <b :key="count">{{ count }}</b>
   </div>
 </template>
