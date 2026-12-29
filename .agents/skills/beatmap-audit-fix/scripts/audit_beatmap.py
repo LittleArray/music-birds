@@ -584,9 +584,42 @@ def audit_file(ts_path: str, verbose: bool = True) -> dict:
         status = "ERROR"
         actionable = True
     elif "first_slip_idx" in result and audio_path:
-        status = "SLIP"
-        actionable = True
-        note = "internal phase flip; re-lock with fix_beatmap.py"
+        align_mean = float(np.mean(align_ratios)) if align_ratios else 0.0
+        align_weak = float(np.mean(np.array(align_ratios) < 1.0)) if align_ratios else 1.0
+        all_bands_ok = bool(bands) and all(v["ratio"] >= 1.10 for v in bands.values())
+        if align_mean >= 1.50 and align_weak == 0.0 and drift_windows == 0 and all_bands_ok:
+            status = "OK(poly)"
+            actionable = False
+            note = (
+                f"multi-phase instrumental/polyrhythmic pattern anchored across all bands "
+                f"(align {align_mean:.2f}x, 0 drifted windows); do NOT re-lock"
+            )
+        else:
+            # Check if a clean tail segment's phase shift exists in the audio itself
+            segs = result.get("segments") or []
+            audio_phase_shift_ratio = None
+            if len(segs) >= 2 and segs[-1]["count"] >= 25 and abs(segs[-1]["offset_ms"]) >= 35.0:
+                tail_seg = segs[-1]
+                tail_taps = eff_taps[tail_seg["start"] : tail_seg["end"] + 1]
+                low_env = onset_envelope(y, SR, HOP, WIN, LOW_BAND)
+                fps = SR / HOP
+                actual_odf = float(onset_score_at(tail_taps, low_env, fps).mean())
+                extrap_odf = float(
+                    onset_score_at(tail_taps - tail_seg["offset_ms"] / 1000.0, low_env, fps).mean()
+                )
+                if extrap_odf > 1e-6:
+                    audio_phase_shift_ratio = actual_odf / extrap_odf
+            if audio_phase_shift_ratio is not None and audio_phase_shift_ratio >= 1.15 and align_mean >= 1.35:
+                status = "PHASE_SHIFT"
+                actionable = False
+                note = (
+                    f"tail phase shift exists in audio (low-band ODF {audio_phase_shift_ratio:.2f}x "
+                    f"vs head lattice); do NOT bulk-relock tail, inspect bridge only"
+                )
+            else:
+                status = "SLIP"
+                actionable = True
+                note = "internal phase flip; re-lock with fix_beatmap.py"
     elif "first_slip_idx" in result:
         status = "SLIP(no-audio)"
         note = "grid self-inconsistent, but audio missing: verify before repair"
@@ -617,7 +650,7 @@ def audit_file(ts_path: str, verbose: bool = True) -> dict:
 
     result["status"] = status
     result["actionable"] = actionable
-    result["needs_look"] = status in ("WEAK", "SLIP(no-audio)")
+    result["needs_look"] = status in ("WEAK", "SLIP(no-audio)", "PHASE_SHIFT")
     if note:
         result["note"] = note
 

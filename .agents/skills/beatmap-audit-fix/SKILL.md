@@ -232,10 +232,15 @@ Acceptance criteria for a repaired file:
 - **`last-day`**, **`seaside-steps`** — audit flags window drift, but taps win
   the high band 4.75x / all bands 1.25–1.54x. Syncopation; no change. They read
   `OK(sync)`.
-- **`tiwate-folk`** — phase unstable after 131 s (segments of 3–9 taps, offsets
-  up to ±211 ms), head is an exact 92 BPM grid. No mp3 in the repo, so the
-  correct side cannot be proven: `SLIP(no-audio)`, verify or regenerate. `snap`
-  mode aborts (3-beat gap), `steps` would compress the tail by up to ~0.9 s.
+- **`tiwate-folk`** — head (0–131 s) and tail (155.5–214 s) are both exact 92 BPM,
+  separated by a rubato/interlude bridge (131.7–154.1 s, 19 taps). Low-band ODF
+  on the tail is 1.36x stronger on the actual shifted taps than on the extrapolated
+  head lattice: `PHASE_SHIFT` (phase shift is in the audio itself; do NOT bulk-relock
+  the tail with `fix_beatmap.py --mode steps`, only inspect the 19 bridge taps).
+- **`xiao-tuan-yuan`** — deliberate instrumental syncopation combining a 3-3-2
+  guzheng loop (+0/+0.75/+1.5 beat) with a 4-beat 5-hit kick+snare groove
+  (slots `[0, 2, 3, 5, 6]`). Anchored across all three bands (1.73x / 1.20x /
+  1.29x, mean align 2.97x, 0 drifted windows): `OK(poly)` — leave untouched.
 - **`nanatsukaze`** — ~36% half-beat gaps by design (kick transients), audit `OK`
   with a "sit on half-beats (by design)" note.
 - **`henceforth`** — no audio, clean grid: `OK(no-audio)`. **`tiwate-folk`** is the

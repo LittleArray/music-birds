@@ -131,6 +131,16 @@ Common options:
 | `--preview-audio /tmp/preview.mp3` | Mix click track onto original audio for ear verification |
 
 Other scripts in `scripts/`:
+- `scripts/generate-segmented-beatmap.py`: **segment-aware, multi-band,
+  human-audible beatmap pipeline** (pure `numpy` + `scipy` + `ffmpeg`, no
+  `torch`/`librosa` needed). Automatically segments a track into musical
+  sections, checks per-segment local BPM (supporting tempo changes), decomposes
+  4 instrument frequency bands (`low` 35–180 Hz, `mid_perc` 200–1400 Hz,
+  `bright` 1400–6500 Hz, `air` 6500–12000 Hz) gated by full-mix audibility,
+  and selects the clearest playable groove (`tresillo_332`, `groove_5hit`,
+  `straight_down`, `straight_back`, `calm_2beat`) per section. Supports
+  `--dry-run`, `--report-json`, and optional `--drums-wav` / `--perc-wav` stem
+  fusion.
 - `scripts/generate-choreography.py`: re-generate camera/theme/hitSounds for an
   existing `.ts` or `.json` beatmap without re-tracking taps.
 - `scripts/generate-kick-beatmap.py`: legacy Demucs low-frequency kick-only
@@ -155,11 +165,17 @@ Edit `src/game/beatmapLoader.ts`:
    ```bash
    python3 .agents/skills/beatmap-audit-fix/scripts/audit_beatmap.py src/game/beatmaps/<slug>.ts
    ```
-   - Expect `OK` or `OK(sync)`.
+   - Expect `OK`, `OK(sync)`, or `OK(poly)`.
    - If `SLIP`, `HALFB`, or `DRIFT` appears, follow the `beatmap-audit-fix`
      skill (`diagnose_beatmap.py` -> `fix_beatmap.py --dry-run` / `--apply`)
      before finishing.
-2. Verify TypeScript & production build:
+2. Run the `beatmap-choreography` linter on the newly generated map:
+   ```bash
+   python3 .agents/skills/beatmap-choreography/scripts/lint_choreography.py src/game/beatmaps/<slug>.ts
+   ```
+   - Expect `OK` (no `[ERR]` overlaps/bounds/unwind; fix any `[WARN]` off-beat
+     accents, rapid theme switches, or `hitSounds` lead-time issues).
+3. Verify TypeScript & production build:
    ```bash
    pnpm typecheck && pnpm build
    ```

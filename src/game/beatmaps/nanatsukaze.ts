@@ -4,6 +4,11 @@ import type { Beatmap } from '../types';
  * 曲目：空耳 - ナナツカゼ
  * 生成方式：Demucs (htdemucs) 分离鼓轨 -> 30-150Hz 零相移带通滤波 -> 低频底鼓瞬态峰值提取
  * BPM: 145.00 | 总拍数: 360（底鼓 319 拍 + 间奏过渡 41 拍）| 时长: 160.14s
+ *
+ * 修复记录（2026-12-29，beatmap-choreography 体检 + Antigravity 独立复核）：
+ * 99.2s Drop 震屏/色散/闪光/推镜压回舒适区间；31.55/60.0/124.5/33.2s 事件吸附
+ * 到真实拍点；cyber→midnight 主题间隔扩到 ≥8 拍（33.935s）；密集段 zoom 压到
+ * 1.18；hitSounds 段首提前 40–55ms 防漏切换。taps 未改动。
  */
 export const NANATSUKAZE_BEATMAP: Beatmap = {
   title: '空耳 - ナナツカゼ',
@@ -58,26 +63,28 @@ export const NANATSUKAZE_BEATMAP: Beatmap = {
     { t: 16.5, duration: 0.8, zoom: 0.96, rotate: 0, easing: 'easeInOut' },
     // 19.76s 主歌重拍爆发：硬切午夜霓虹！
     { t: 19.76, duration: 0, theme: 'midnight', shake: 0.45, chroma: 0.55, flash: 0.38, flashColor: 'warning' },
-    { t: 19.76, duration: 0.45, zoom: 1.24, rotate: 8, easing: 'backOut' },
+    { t: 19.76, duration: 0.45, zoom: 1.18, rotate: 8, easing: 'backOut' },
     { t: 21.5, duration: 1.2, zoom: 1.04, rotate: 0, easing: 'easeOut' },
     // 30.32s 十六分底鼓连击：大角度左右摆镜 + 硬切赛博霓虹
     { t: 30.317, duration: 0, theme: 'cyber', chroma: 0.5, flash: 0.3, flashColor: 'accent' },
-    { t: 30.317, duration: 0.5, zoom: 1.28, rotate: -14, easing: 'easeOut' },
-    { t: 31.55, duration: 0.55, zoom: 1.32, rotate: 14, easing: 'easeInOut', shake: 0.35 },
-    { t: 33.2, duration: 1.2, zoom: 1.02, rotate: 0, theme: 'midnight', easing: 'easeOut' },
-    // 60.0s 中段高潮：360° 桶滚大旋转 + 渐变至赛博脉冲
-    { t: 60.0, duration: 1.65, zoom: 1.22, rotate: 360, theme: 'cyber', easing: 'easeInOut', chroma: 0.65, flash: 0.35, flashColor: 'accent' },
+    { t: 30.317, duration: 0.5, zoom: 1.18, rotate: -14, easing: 'easeOut' },
+    { t: 31.349, duration: 0.55, zoom: 1.18, rotate: 14, easing: 'easeInOut', shake: 0.35 },
+    { t: 33.526, duration: 0.4, zoom: 1.02, rotate: 0, easing: 'easeOut' },
+    // 33.935s 才切午夜：与 cyber@30.317 保持 ≥8 拍间隔，且落在真实拍点上
+    { t: 33.935, duration: 0.8, theme: 'midnight', easing: 'easeInOut' },
+    // 59.9s 中段高潮：360° 桶滚大旋转 + 渐变至赛博脉冲（吸附到拍点 59.895）
+    { t: 59.895, duration: 1.65, zoom: 1.18, rotate: 360, theme: 'cyber', easing: 'easeInOut', chroma: 0.65, flash: 0.35, flashColor: 'accent' },
     { t: 62.0, duration: 0.9, zoom: 1.0, rotate: 360, easing: 'easeOut' },
     // 89.5s 无鼓过渡桥段：电影感大广角拉远 + 柔和渐变为樱雪
-    { t: 89.5, duration: 2.2, zoom: 0.74, rotate: 352, theme: 'sakura', easing: 'easeInOut' },
+    { t: 89.5, duration: 2.2, zoom: 0.78, rotate: 352, theme: 'sakura', easing: 'easeInOut' },
     // 99.2s 终段副歌 Drop：硬切午夜 + 强力拉近 + 震屏色散
-    { t: 99.2, duration: 0, theme: 'midnight', shake: 0.6, chroma: 0.8, flash: 0.5, flashColor: 'warning' },
-    { t: 99.2, duration: 0.42, zoom: 1.34, rotate: 372, easing: 'backOut' },
+    { t: 99.2, duration: 0, theme: 'midnight', shake: 0.45, chroma: 0.6, flash: 0.36, flashColor: 'warning' },
+    { t: 99.2, duration: 0.42, zoom: 1.18, rotate: 372, easing: 'backOut' },
     { t: 101.2, duration: 1.1, zoom: 1.06, rotate: 360, easing: 'easeOut' },
     // 120.0s 后段高潮：硬切赛博 + 大摆角旋转切换
     { t: 120.0, duration: 0, theme: 'cyber', flash: 0.32, flashColor: 'accent' },
-    { t: 120.0, duration: 0.6, zoom: 1.22, rotate: 342, easing: 'easeOut' },
-    { t: 124.5, duration: 0.7, zoom: 1.22, rotate: 378, easing: 'easeInOut', chroma: 0.45 },
+    { t: 120.0, duration: 0.6, zoom: 1.18, rotate: 342, easing: 'easeOut' },
+    { t: 124.556, duration: 0.7, zoom: 1.18, rotate: 378, easing: 'easeInOut', chroma: 0.45 },
     { t: 129.0, duration: 1.4, zoom: 1.0, rotate: 360, theme: 'forest', easing: 'easeOut' },
     // 152.0s 尾声收镜：平滑拉远并渐变回晴空
     { t: 152.0, duration: 2.5, zoom: 0.82, rotate: 360, theme: 'daylight', easing: 'easeInOut' },
@@ -87,16 +94,16 @@ export const NANATSUKAZE_BEATMAP: Beatmap = {
     // 前奏轻拍：木鱼
     { sound: 'woodblock', from: 0, to: 19.7 },
     // 19.76s 主歌 Drop：底鼓
-    { sound: 'kick', from: 19.7, to: 30.3 },
-    // 30.32s 十六分连击：军鼓
-    { sound: 'snare', from: 30.3, to: 33.2 },
-    // 60.0s 中段高潮：拍手
-    { sound: 'clap', from: 60.0, to: 89.5 },
-    // 89.5s 过渡桥段：风铃
-    { sound: 'bell', from: 89.5, to: 99.1 },
+    { sound: 'kick', from: 19.7, to: 30.27 },
+    // 30.32s 十六分连击：军鼓（提前 45ms 防段首漏切换）
+    { sound: 'snare', from: 30.27, to: 33.2 },
+    // 59.9s 中段高潮：拍手（提前 45ms，与桶滚吸附同步）
+    { sound: 'clap', from: 59.85, to: 89.34 },
+    // 89.385s 过渡桥段：风铃（提前 45ms 覆盖桥段首拍）
+    { sound: 'bell', from: 89.34, to: 99.1 },
     // 99.2s 终段副歌：底鼓 + 后段高潮拍手
-    { sound: 'kick', from: 99.1, to: 120.0 },
-    { sound: 'clap', from: 120.0, to: 152.0 },
+    { sound: 'kick', from: 99.1, to: 119.95 },
+    { sound: 'clap', from: 119.95, to: 152.0 },
     // 152.0s 尾声：风铃
     { sound: 'bell', from: 152.0 },
   ],

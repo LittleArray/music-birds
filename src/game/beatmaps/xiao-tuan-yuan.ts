@@ -112,7 +112,8 @@ export const XIAO_TUAN_YUAN_BEATMAP: Beatmap = {
     // Grand Finale: 「一枝春还小，满树春不老」360° 庆典翻滚切回新春烟花
     { t: 175.228, duration: 0, theme: "newyear", shake: 0.46, chroma: 0.55, flash: 0.38, flashColor: "warning" },
     { t: 175.228, duration: 1.8, zoom: 1.16, rotate: 360, easing: "easeInOut" },
-    { t: 176.592, duration: 0.9, zoom: 1.02, rotate: 360, easing: "easeOut" },
+    // 恢复事件移到翻滚结束（177.028s）后的第一个真实拍点，避免同改 zoom/rotate 打架
+    { t: 177.274, duration: 0.9, zoom: 1.02, rotate: 360, easing: "easeOut" },
 
     // 「该是喜乐多，别了空烦恼」
     { t: 185.456, duration: 0.55, zoom: 1.12, rotate: 352, easing: "backOut", chroma: 0.32, flash: 0.24, flashColor: "accent" },

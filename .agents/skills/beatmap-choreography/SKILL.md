@@ -134,8 +134,13 @@ When a user reports awkward or jarring motion, check for these 7 common bugs:
     --palette auto --intensity normal
   ```
 - **Verification**:
-  1. Confirm all edited `events` stay within parser bounds (`beatmapLoader.ts`),
-     are sorted by `t`, and have no unintended `rotate` unwind.
+  1. Run the official choreography linter (checks bounds, dense-section zoom,
+     same-property overlaps, rotate unwind, off-beat accents, rapid theme cuts,
+     and `hitSounds` lead/overlap, with built-in exemptions for `events[0]`
+     t=0 init, outro pull-outs, and neutral-tilt bridge breathers):
+     ```bash
+     python3 .agents/skills/beatmap-choreography/scripts/lint_choreography.py src/game/beatmaps/<slug>.ts
+     ```
   2. Run `pnpm typecheck && pnpm build`.
   3. Suggest testing in-game with **AUTO mode** enabled so the user can watch
      the full camera & scene choreography hands-free.
