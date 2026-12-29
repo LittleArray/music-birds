@@ -143,6 +143,10 @@ export function useFlyingBirds(
   };
   const offsetMs = ref(readInitialAudioOffset());
   const inputOffsetMs = ref(readInitialInputOffset());
+  const savedDefaultFov = parseInt(storage.get('defaultFov', ''), 10);
+  const defaultFov = ref<number>(
+    Number.isFinite(savedDefaultFov) ? clamp(Math.round(savedDefaultFov), 70, 160) : 100,
+  );
 
   const savedJudgeMode = storage.get('judgeMode', 'lenient');
   const judgeMode = ref<JudgeMode>(savedJudgeMode === 'strict' ? 'strict' : 'lenient');
@@ -177,6 +181,7 @@ export function useFlyingBirds(
       : 'auto',
   );
   const sceneFxEnabled = ref<boolean>(storage.get('sceneFx', '1') !== '0');
+  const smartLoudness = ref<boolean>(storage.get('smartLoudness', '1') !== '0');
   const activePresetId = ref<string>('nanatsukaze');
   const customBeatmap = ref<Beatmap | null>(null);
   const presetBeatmapOverrides = ref<Record<string, Beatmap>>({});
@@ -305,7 +310,12 @@ export function useFlyingBirds(
   );
 
   // ---------- non-reactive simulation state ----------
-  const sound = createSoundEngine(muted.value, bgmVolume.value / 100, sfxVolume.value / 100);
+  const sound = createSoundEngine(
+    muted.value,
+    bgmVolume.value / 100,
+    sfxVolume.value / 100,
+    smartLoudness.value,
+  );
   sound.setPlaybackRate(speed.value);
   let renderer: GameRenderer | null = null;
   let unmounted = false;
@@ -387,6 +397,7 @@ export function useFlyingBirds(
     usedAuto: autoPlay.value,
     autoHits: 0,
   };
+  sim.camera.baseFov = defaultFov.value;
 
   function setMode(next: GameMode): void {
     sim.mode = next;
@@ -570,6 +581,19 @@ export function useFlyingBirds(
       sim.mode === 'play' || sim.mode === 'paused' || sim.mode === 'resume' || sim.mode === 'over';
     syncSceneEffects(sim.song, hasTimeline);
     draw();
+  }
+
+  function toggleSmartLoudness(): void {
+    smartLoudness.value = !smartLoudness.value;
+    storage.set('smartLoudness', smartLoudness.value ? '1' : '0');
+    sound.setSmartLoudness(smartLoudness.value);
+  }
+
+  function setDefaultFov(fov: number): void {
+    const v = clamp(Math.round(fov), 70, 160);
+    defaultFov.value = v;
+    storage.set('defaultFov', v);
+    sim.camera.baseFov = v;
   }
 
   function selectTheme(id: 'auto' | ThemeId): void {
@@ -2381,6 +2405,7 @@ export function useFlyingBirds(
     muted,
     bgmVolume,
     sfxVolume,
+    defaultFov,
     hitSound,
     assist,
     autoPlay,
@@ -2409,6 +2434,7 @@ export function useFlyingBirds(
     settingsOpen,
     selectedTheme,
     sceneFxEnabled,
+    smartLoudness,
     activePresetId,
     customBeatmap,
     customAudioName,
@@ -2423,6 +2449,7 @@ export function useFlyingBirds(
     toggleSound,
     setBgmVolume,
     setSfxVolume,
+    setDefaultFov,
     setHitSound,
     previewHitSound,
     togglePause,
@@ -2439,6 +2466,7 @@ export function useFlyingBirds(
     closeSettings,
     selectTheme,
     toggleSceneFx,
+    toggleSmartLoudness,
     selectPreset,
     importBeatmapText,
     importAudioFile,

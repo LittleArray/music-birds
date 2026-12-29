@@ -22,6 +22,7 @@ const {
   muted,
   bgmVolume,
   sfxVolume,
+  defaultFov,
   hitSound,
   assist,
   autoPlay,
@@ -49,6 +50,7 @@ const {
   settingsOpen,
   selectedTheme,
   sceneFxEnabled,
+  smartLoudness,
   activePresetId,
   customBeatmap,
   customAudioName,
@@ -63,6 +65,7 @@ const {
   toggleSound,
   setBgmVolume,
   setSfxVolume,
+  setDefaultFov,
   setHitSound,
   previewHitSound,
   togglePause,
@@ -79,6 +82,7 @@ const {
   closeSettings,
   selectTheme,
   toggleSceneFx,
+  toggleSmartLoudness,
   selectPreset,
   importBeatmapText,
   importAudioFile,
@@ -167,6 +171,7 @@ function handleReplaceTrackBeatmap(
       :muted="muted"
       :bgm-volume="bgmVolume"
       :sfx-volume="sfxVolume"
+      :default-fov="defaultFov"
       :hit-sound="hitSound"
       :assist="assist"
       :auto-play="autoPlay"
@@ -176,6 +181,7 @@ function handleReplaceTrackBeatmap(
       :speed="speed"
       :selected-theme="selectedTheme"
       :scene-fx-enabled="sceneFxEnabled"
+      :smart-loudness="smartLoudness"
       :active-preset-id="activePresetId"
       :custom-beatmap="customBeatmap"
       :custom-audio-name="customAudioName"
@@ -186,6 +192,7 @@ function handleReplaceTrackBeatmap(
       @toggle-sound="toggleSound"
       @set-bgm-volume="setBgmVolume"
       @set-sfx-volume="setSfxVolume"
+      @set-default-fov="setDefaultFov"
       @set-hit-sound="setHitSound"
       @preview-sfx="previewHitSound()"
       @toggle-tas="toggleTas"
@@ -199,6 +206,7 @@ function handleReplaceTrackBeatmap(
       @set-speed="setSpeed"
       @select-theme="selectTheme"
       @toggle-scene-fx="toggleSceneFx"
+      @toggle-smart-loudness="toggleSmartLoudness"
       @select-preset="selectPreset"
       @import-beatmap="handleImportBeatmap"
       @import-audio="importAudioFile"
