@@ -141,6 +141,86 @@ export const THEME_PRESETS: ThemePreset[] = [
       festive: 1,
     },
   },
+  {
+    id: 'spring',
+    name: '芳春',
+    colors: {
+      sky: '#f7fcf6',
+      bg: '#eaf5e9',
+      accent: '#e85d8e',
+      onAccent: '#ffffff',
+      text: '#1f2e22',
+      text2: '#55705b',
+      border: '#d2e8d4',
+      success: '#34a853',
+      warning: '#f5b041',
+      danger: '#e04860',
+      grad1: '#2e8b57',
+      grad2: '#e85d8e',
+      grad3: '#f7a1c4',
+      season: 'spring',
+    },
+  },
+  {
+    id: 'summer',
+    name: '盛夏',
+    colors: {
+      sky: '#eaf8ff',
+      bg: '#d9f0fc',
+      accent: '#0284c7',
+      onAccent: '#ffffff',
+      text: '#0f2940',
+      text2: '#3f6a8a',
+      border: '#bfe3f7',
+      success: '#16a34a',
+      warning: '#f59e0b',
+      danger: '#ef4444',
+      grad1: '#0369a1',
+      grad2: '#0ea5e9',
+      grad3: '#f59e0b',
+      season: 'summer',
+    },
+  },
+  {
+    id: 'autumn',
+    name: '金秋',
+    colors: {
+      sky: '#fff5e6',
+      bg: '#f8e6ce',
+      accent: '#d9532f',
+      onAccent: '#ffffff',
+      text: '#331c10',
+      text2: '#80533b',
+      border: '#e8c9a8',
+      success: '#c2781a',
+      warning: '#e69d24',
+      danger: '#c9342b',
+      grad1: '#b45309',
+      grad2: '#d9532f',
+      grad3: '#f59e0b',
+      season: 'autumn',
+    },
+  },
+  {
+    id: 'winter',
+    name: '凛冬',
+    colors: {
+      sky: '#edf4fc',
+      bg: '#dde9f7',
+      accent: '#3b82f6',
+      onAccent: '#ffffff',
+      text: '#14243b',
+      text2: '#4e6a8c',
+      border: '#c3d7ee',
+      success: '#2c82b8',
+      warning: '#60a5fa',
+      danger: '#e14d66',
+      grad1: '#1d4ed8',
+      grad2: '#38bdf8',
+      grad3: '#93c5fd',
+      season: 'winter',
+    },
+  },
 ];
 
 const PRESET_MAP = new Map<ThemeId, ThemeColors>(THEME_PRESETS.map((p) => [p.id, p.colors]));
@@ -207,6 +287,7 @@ export function lerpThemeColors(a: ThemeColors, b: ThemeColors, k: number): Them
   const fa = a.festive ?? 0;
   const fb = b.festive ?? 0;
   const festive = fa + (fb - fa) * k;
+  const season = k < 0.5 ? a.season : b.season;
   return {
     sky: lerpColor(a.sky, b.sky, k),
     bg: lerpColor(a.bg, b.bg, k),
@@ -222,6 +303,7 @@ export function lerpThemeColors(a: ThemeColors, b: ThemeColors, k: number): Them
     grad2: lerpColor(a.grad2 ?? a.accent, b.grad2 ?? b.accent, k),
     grad3: lerpColor(a.grad3 ?? a.success, b.grad3 ?? b.success, k),
     ...(festive > 0.001 ? { festive } : {}),
+    ...(season ? { season } : {}),
   };
 }
 

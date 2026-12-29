@@ -40,7 +40,17 @@ export interface BeatmapSection {
   beats: number;
 }
 
-export type ThemeId = 'daylight' | 'sunset' | 'midnight' | 'sakura' | 'cyber' | 'forest' | 'newyear';
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export type ThemeId =
+  | 'daylight'
+  | 'sunset'
+  | 'midnight'
+  | 'sakura'
+  | 'cyber'
+  | 'forest'
+  | 'newyear'
+  | SeasonId;
 
 export type SceneEffectId = 'grandFireworks';
 
@@ -261,6 +271,8 @@ export interface ThemeColors {
   grad3?: string;
   /** 0..1 continuous factor for Chinese New Year festive sky effects (lanterns, fireworks, warm horizon glow). */
   festive?: number;
+  /** Optional seasonal visual identity driving ground details & screen-space post-processing. */
+  season?: SeasonId;
 }
 
 export interface OverlayState {

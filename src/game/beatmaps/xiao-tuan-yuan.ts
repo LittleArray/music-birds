@@ -79,13 +79,13 @@ export const XIAO_TUAN_YUAN_BEATMAP: Beatmap = {
     { t: 59.660, duration: 0.45, zoom: 1.18, rotate: -7, easing: "backOut" },
     { t: 62.046, duration: 1.0, zoom: 1.02, rotate: 0, easing: "easeOut" },
 
-    // Verse 2: 「晚风吹来到，片片雪花摇」梨花飞雪 -> 「炉火添柴烧，一锅团圆好」炉火暖意
-    { t: 65.796, duration: 2.0, zoom: 0.85, rotate: -5, easing: "easeInOut", theme: "sakura" },
+    // Verse 2: 「晚风吹来到，片片雪花摇…将那雪翁雕」凛冬飞雪堆雪人 -> 「炉火添柴烧，一锅团圆好」炉火暖意
+    { t: 65.796, duration: 2.0, zoom: 0.85, rotate: -5, easing: "easeInOut", theme: "winter" },
     { t: 82.160, duration: 1.8, zoom: 1.06, rotate: 4, easing: "easeInOut", theme: "sunset" },
     { t: 84.206, duration: 1.0, zoom: 1.0, rotate: 0, easing: "easeOut" },
 
-    // Interlude: 「晨露浇春草，日出鸟儿叫」大年初一晨光破晓
-    { t: 87.956, duration: 2.0, zoom: 0.88, rotate: 0, easing: "easeInOut", theme: "daylight" },
+    // Interlude: 「晨露浇春草，日出鸟儿叫，看那窗沿下一季隆冬冰雪消」冰雪消融迎芳春
+    { t: 87.956, duration: 2.0, zoom: 0.88, rotate: 0, easing: "easeInOut", theme: "spring" },
     { t: 99.206, duration: 0.8, zoom: 1.05, rotate: 5, easing: "easeInOut" },
     { t: 101.933, duration: 1.0, zoom: 1.0, rotate: 0, easing: "easeOut" },
 

@@ -1,7 +1,8 @@
 import type { Graphics } from "pixi.js";
 import { GROUND_H } from "../constants";
 import type { CameraWorldBounds } from "../render/shared";
-import type { SimulationState } from "../types";
+import type { SeasonId, SimulationState } from "../types";
+import { renderSeasonVignette } from "./seasonVignettes";
 import {
   BG_CLOUD_CX,
   BG_CLOUD_CY,
@@ -348,6 +349,7 @@ export function createPixiSceneryLayer({
     CI: ThemeInts,
     night: number,
     bounds: CameraWorldBounds,
+    season?: SeasonId,
   ): void {
     plainsGfx.clear();
     const plainVis = Math.max(0, Math.min(1, 1 - (S.altitudeRatio - 0.15) / 0.65));
@@ -519,6 +521,9 @@ export function createPixiSceneryLayer({
         plainsGfx
           .rect(x + houseW * 0.08, baseY - houseH * 0.52, houseW * 0.2, houseH * 0.52)
           .fill({ color: winCol, alpha: winA });
+      } else if (season && h >= 0.72 && h < 0.9) {
+        // Seasonal character vignettes (18% probability: kite / parasol+butterfly / leaf-raking / snowman)
+        renderSeasonVignette(plainsGfx, x, baseY, H, S, CI, plainVis, season, idx + h2);
       } else if (night > 0.22 && h >= 0.72 && h < 0.9) {
         // Nighttime Stargazing Couple (4 distinct poses)
         const h3 = Math.abs(Math.sin(idx * 419.2 + 97.1) * 28411.719) % 1;
